@@ -11,8 +11,10 @@ or any scraper you already have, or write a parser for a site in about
 thirty lines.
 
 - **Example deployment:** [croton.forum/calendar](https://croton.forum/calendar)
-- **Works well with:** [Community Forum](https://github.com/keptlive/community-forum),
-  which supplies member accounts, email and phone notifications
+- **Works well with:** [Community Notify](https://github.com/keptlive/community-notify)
+  for sign-in by email, email alerts and notifications on phones, and
+  [Community Forum](https://github.com/keptlive/community-forum), whose
+  members the calendar can share
 - **License:** MIT
 
 ## What visitors get
@@ -80,9 +82,10 @@ with a real calendar. Delete the folder to start over.
    [Deployment](docs/deployment.md) has the systemd unit and nginx file.
 
 4. **Let people in.** Reading needs no account. To publish or follow, people
-   need one: either hand out sign-in links
-   (`node bin/calendar-account.js add "Ana Lopez"`), or connect the site you
-   already have. See [Host integration](docs/host-integration.md).
+   need one. Three ways, all in [Host integration](docs/host-integration.md):
+   add Community Notify for sign-in by email with email and phone alerts;
+   connect the site you already have; or hand out sign-in links
+   (`node bin/calendar-account.js add "Ana Lopez"`).
 
 ## Where events come from
 
@@ -136,6 +139,7 @@ members ──► photo / link / form ──► server/calendar ◄───┘
 | `collectors/` | The collector (Python): parsers, fetchers, plugin loader |
 | `web/calendar/` | The page: plain HTML, CSS and JavaScript, no build step |
 | `integrations/` | Adapter for a host application with its own members |
+| `test/notify.test.cjs` | The calendar and Community Notify together (runs when that module is present) |
 | `config/` | Example site and source settings |
 | `deploy/` | systemd and nginx examples |
 | `examples/` | A sample scraper for `command`, a sample parser plugin |

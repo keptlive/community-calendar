@@ -92,9 +92,15 @@ protection. To keep the calendar out of search engines while you test, add
 
 ## Accounts
 
-Reading needs no account. Publishing, following and corrections do.
+Reading needs no account. Publishing, following and corrections do. There
+are two ways to give people accounts on the standalone server.
 
-**Invite links** are built in. Create an account and send the person the
+**Sign-in by email, with email and phone alerts.** Add
+[Community Notify](host-integration.md#community-notify-accounts-email-and-phone-alerts):
+a second small checkout, an email key, and a few lines in `site.json`.
+This is the right choice for a public site.
+
+**Invite links** are built in and need nothing else. Create an account and send the person the
 link it prints:
 
 ```sh
@@ -117,9 +123,7 @@ before switching accounts.) `remove <token>` ends an account. Administrators app
 organizer claims and resolve corrections.
 
 Invite links have no email and no phone notifications. Members see updates
-under "Your updates" on the page. For sign-up by email, email alerts and
-notifications on phones, connect an application that has them:
-[Host integration](host-integration.md).
+under "Your updates" on the page.
 
 ## The collector's schedule
 
@@ -155,6 +159,7 @@ Everything that cannot be rebuilt is in the data folder:
 |---|---|---|
 | `calendar.json` | Member events, edits, plans, preferences, change history | Gone for good |
 | `accounts.json` | Invite-link accounts | Everyone needs a new link |
+| `members/` | Community Notify, if you use it: accounts and the phone-notification key | Everyone signs in again, and every phone must turn notifications on again |
 | `pipeline-events.json`, `pipeline-sources.json` | Collected events and source status | Rebuilt by the next collection, except events that have since left their feeds |
 
 Also back up `/etc/community-calendar/`.

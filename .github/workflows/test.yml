@@ -16,6 +16,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      # The optional companion module, so the two are tested together.
+      - run: git clone --depth 1 https://github.com/keptlive/community-notify.git ../community-notify
       - run: pip install -r collectors/requirements.txt
       - run: npm test
       - run: npm run test:collectors

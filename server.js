@@ -18,10 +18,15 @@
 //   CALENDAR_PYTHON          Python for the collector (default .venv or python3)
 //   CALENDAR_COLLECT=0       do not run the collector from this process
 //   CALENDAR_TRUST_PROXY=1   take the visitor's address from X-Forwarded-For
+//   CALENDAR_NOTIFY_MODULE   where community-notify is installed, when the site
+//                            config has a "notify" section (default: the
+//                            package name, community-notify)
+//   MAILGUN_API_KEY          the email key for that module
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createCalendar } = require("./server/calendar");
+const { loadSite } = require("./server/calendar/site");
 const { createAccounts } = require("./server/accounts");
 
 const ROOT = __dirname;
@@ -56,6 +61,42 @@ function firstFile(...files) {
   return files.find((f) => f && fs.existsSync(f));
 }
 
+// Member accounts, email and phone notifications come from the optional
+// community-notify module when the site config has a "notify" section.
+// Without one, the server uses its own invite-link accounts.
+function createMembers(site, dir, trustProxy) {
+  if (!site.notify) return null;
+  const name = process.env.CALENDAR_NOTIFY_MODULE || "community-notify";
+  let createNotify;
+  try {
+    ({ createNotify } = require(name));
+  } catch {
+    throw new Error(
+      `The site config has a "notify" section, but the community-notify module was not found ("${name}"). ` +
+        "Install it, or set CALENDAR_NOTIFY_MODULE to the folder it is in.",
+    );
+  }
+  const settings = { ...site.notify };
+  // The email key stays in the environment, not in the config file.
+  if (settings.mail?.mailgun)
+    settings.mail = {
+      ...settings.mail,
+      mailgun: {
+        apiKey: process.env.MAILGUN_API_KEY,
+        ...settings.mail.mailgun,
+      },
+    };
+  return createNotify({
+    siteName: site.name,
+    trustProxy,
+    ...settings,
+    dir: path.join(dir, "members"),
+    baseUrl: site.base_url,
+    // The key the calendar page reads, so one sign-in serves both.
+    storageKey: site.signin.storage_key,
+  });
+}
+
 function createServer(options = {}) {
   const development = options.development === true;
   const dir = path.resolve(
@@ -73,17 +114,23 @@ function createServer(options = {}) {
   const trustProxy =
     options.trustProxy ?? process.env.CALENDAR_TRUST_PROXY === "1";
 
+  const site = loadSite(options.site, { base_url: options.base });
+  const members = createMembers(site, dir, trustProxy);
+  // "Sign in" on the calendar leads to the module's account page and back.
+  if (members && !site.signin.url)
+    site.signin.url = members.prefix + "?return=/calendar";
+  const people = members || accounts;
+
   const calendar = createCalendar({
     dir,
-    site: options.site,
-    base: options.base,
+    site,
     development,
     getAccount: (token) =>
       development && token === DEV_TOKEN
         ? DEV_ACCOUNT
-        : accounts.getAccount(token),
+        : people.getAccount(token),
     isAdmin: (token) =>
-      (development && token === DEV_TOKEN) || accounts.isAdmin(token),
+      (development && token === DEV_TOKEN) || people.isAdmin(token),
     clientIp: (req) =>
       (trustProxy &&
         String(req.headers["x-forwarded-for"] || "")
@@ -91,9 +138,9 @@ function createServer(options = {}) {
           .pop()
           .trim()) ||
       req.socket.remoteAddress,
-    // No email or push here: updates appear in "Your updates" on the page.
-    // A host application supplies notify() to deliver them elsewhere.
-    notify: options.notify,
+    // With community-notify, alerts go out by email or to phones. Without
+    // it they appear in "Your updates" on the page only.
+    notify: options.notify || members?.notify,
     collectorScript: collect
       ? path.join(ROOT, "collectors/collect.py")
       : undefined,
@@ -139,6 +186,9 @@ function createServer(options = {}) {
     } catch {
       return send(res, 400, "Bad request");
     }
+    // The members module answers its own pages and routes (sign-in, account
+    // page, phone notifications) and sets its own headers.
+    if (members && (await members.handle(req, res))) return;
     if (route.startsWith("/public/calendar/")) {
       for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v);
       if (await calendar.handle(req, res)) return;
@@ -176,7 +226,21 @@ function createServer(options = {}) {
     send(res, 404, "Not found");
   }
 
-  return { server, calendar, accounts, dir };
+  return {
+    server,
+    calendar,
+    accounts,
+    members,
+    dir,
+    start() {
+      members?.start();
+      calendar.start();
+    },
+    stop() {
+      calendar.stop();
+      members?.stop();
+    },
+  };
 }
 
 if (require.main === module) {
@@ -193,7 +257,7 @@ if (require.main === module) {
   app.server.listen(port, host, () => {
     // Show what is on disk right away, then keep refreshing and collecting.
     app.calendar.refresh({ enrich: false }).catch(() => {});
-    app.calendar.start();
+    app.start();
     const where = `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`;
     console.log(`${app.calendar.site.name}: ${where}/calendar`);
     console.log(`Data folder: ${app.dir}`);

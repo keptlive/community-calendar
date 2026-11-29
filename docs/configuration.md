@@ -49,6 +49,7 @@ Calendar" on `http://localhost:4873` in the server's time zone.
 | `relative_url_base` | empty | Prefix for event links that start with `/`. Empty drops such links. |
 | `user_agent` | `CommunityCalendar/1.0 (+<base_url>/calendar)` | Sent with every request to an organizer's site. Name your calendar and give a page where they can reach you. |
 | `photo_enabled` | `true` | The photo and link reader on the "Add an event" form. |
+| `notify` | none | Standalone server only. Turns on member accounts, email and phone alerts through [Community Notify](host-integration.md#community-notify-accounts-email-and-phone-alerts). The value is that module's options, for example `{"admins": ["clerk@example.org"], "mail": {"mailgun": {"domain": "mail.example.org"}}}`. |
 
 Unknown settings are ignored. A bad time zone or address stops the server at
 startup with a message that says which.
@@ -68,6 +69,8 @@ startup with a message that says which.
 | `CALENDAR_PYTHON` | `.venv/bin/python`, else `python3` | Python that runs the collector. |
 | `CALENDAR_COLLECT` | on | `0`: do not run the collector from the server. Use cron instead. |
 | `CALENDAR_TRUST_PROXY` | off | `1`: take the visitor's address from `X-Forwarded-For`. Set it only behind your own proxy. |
+| `CALENDAR_NOTIFY_MODULE` | `community-notify` | Where the Community Notify module is, when the site config has a `notify` section: a folder, or the package name if it is installed with npm. |
+| `MAILGUN_API_KEY` | none | The email key for Community Notify. Keep it in the secrets file. |
 
 `node server.js --dev` starts preview mode: a test member at `/dev`, and
 write requests are accepted from any origin. Never use it on a public

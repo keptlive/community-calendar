@@ -7,6 +7,72 @@ same verified email addresses, the same phone notifications.
 The calendar is a Node module. Your application (the **host**) mounts it and
 passes in four small functions.
 
+There are three ways to give the calendar members:
+
+| You have | Do this |
+|---|---|
+| Nothing yet | [Community Notify](#community-notify-accounts-email-and-phone-alerts): sign-in by email, email alerts, notifications on phones. A few lines of config. |
+| A site with its own members | [The contract](#the-contract) below: four small functions. |
+| A handful of trusted people | Invite links, built in. See [Deployment](deployment.md#accounts). |
+
+## Community Notify: accounts, email and phone alerts
+
+[Community Notify](https://github.com/keptlive/community-notify) is a
+separate small module (no dependencies) that gives a site passwordless
+member accounts, email and Web Push. The calendar's standalone server uses
+it when the site config has a `notify` section.
+
+1. Put the module on the server:
+
+   ```sh
+   sudo git clone https://github.com/keptlive/community-notify.git /opt/community-notify
+   ```
+
+2. Tell the calendar where it is and give it the email key (in the systemd
+   unit, or the secrets file it loads):
+
+   ```ini
+   Environment=CALENDAR_NOTIFY_MODULE=/opt/community-notify
+   # in /etc/community-calendar/secrets.env (chmod 600):
+   # MAILGUN_API_KEY=...
+   ```
+
+3. Add a `notify` section to `config/site.json`:
+
+   ```json
+   "notify": {
+     "admins": ["clerk@example.org"],
+     "mail": { "mailgun": { "domain": "mail.example.org" } }
+   }
+   ```
+
+4. Restart the calendar.
+
+What changes:
+
+- "Sign in" on the calendar opens the module's account page
+  (`/public/notify/`). People sign in or sign up with their email address:
+  they get a link and a six-digit code. No passwords.
+- On that page they can turn on notifications for the device in their hand.
+- In the calendar, "email" and "phone" become real choices for alerts and
+  for the Thursday digest. Each email carries a link that stops them.
+- Administrators are the people whose verified address is on `admins`.
+- Invite links are no longer used.
+
+The `notify` section is handed to the module as its options, so anything in
+its [configuration](https://github.com/keptlive/community-notify/blob/main/docs/configuration.md)
+can go there (topics, limits, your own mail sender). The calendar fills in
+four for you: the data folder (`members/` inside the calendar's data
+folder), the public address, the site name, and the browser storage key, so
+one sign-in serves both.
+
+Back up `members/` with the rest of the data folder. It holds the accounts
+and the key that phone notifications are signed with; if that key is lost,
+every phone has to turn notifications on again.
+
+nginx needs nothing new: `/public/notify/` reaches the calendar server
+through the same `location /` as everything else.
+
 ## The contract
 
 ```js

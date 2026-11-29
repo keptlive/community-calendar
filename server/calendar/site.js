@@ -55,6 +55,10 @@ const DEFAULTS = {
   user_agent: "",
   // The photo and link reader on the "Add an event" form.
   photo_enabled: true,
+  // Member accounts, email and phone notifications from the community-notify
+  // module, for the standalone server. Absent: invite links only. The value
+  // is handed to createNotify() as its options; see docs/host-integration.md.
+  notify: null,
 };
 
 function isObject(v) {
