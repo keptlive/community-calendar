@@ -1,0 +1,36 @@
+# Optional local language model for the photo reader (docs/photo-pipeline.md).
+# It listens on this machine only and has no outbound network access.
+# Copy to /etc/systemd/system/calendar-poster-model.service and adjust paths.
+[Unit]
+Description=Community Calendar photo reader model
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/community-calendar/models
+ExecStart=/opt/community-calendar/models/runtime/llama-server --model /opt/community-calendar/models/LFM2.5-1.2B-Instruct-Q4_K_M.gguf --alias calendar-poster --host 127.0.0.1 --port 8098 --ctx-size 4096 --batch-size 128 --ubatch-size 128 --threads 2 --threads-http 2 --parallel 1 --no-repack --sleep-idle-seconds 120 --no-webui
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+MemoryHigh=1100M
+MemoryMax=1280M
+MemorySwapMax=0
+CPUQuota=180%
+TasksMax=24
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

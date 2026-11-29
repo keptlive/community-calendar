@@ -1,0 +1,128 @@
+{
+  "_readme": "Copy to config/sources.json and replace these with your town's sources. One entry per organization. Keys starting with _ are ignored. Every type and option is explained in docs/data-sources.md. Check your file with: python3 collectors/collect.py --check",
+
+  "library": {
+    "name": "Riverton Public Library",
+    "type": "librarycalendar",
+    "url": "https://riverton.librarycalendar.example/events/upcoming",
+    "category": "events",
+    "locality": "local",
+    "location_default": "Riverton Public Library, 12 Mill Street",
+    "enrich": true
+  },
+  "schools": {
+    "name": "Riverton School District",
+    "type": "finalsite",
+    "url": "https://www.rivertonschools.example/calendar",
+    "category": "schools",
+    "locality": "local",
+    "location_default": "Riverton School District",
+    "skip_title_re": "^[A-F] Day$"
+  },
+  "town_hall": {
+    "name": "Town of Riverton",
+    "type": "civicplus",
+    "url": "https://www.riverton.example/calendar.aspx?CID=22",
+    "category": "government",
+    "locality": "local",
+    "location_default": "Riverton Town Hall, 1 Main Street"
+  },
+  "nature_center": {
+    "name": "Cedar Falls Nature Center",
+    "type": "ics",
+    "feed": "https://www.cedarfallsnature.example/events/?ical=1",
+    "category": "events",
+    "locality": "nearby",
+    "location_default": "Cedar Falls Nature Center"
+  },
+  "brewery": {
+    "name": "Mill Street Brewing",
+    "type": "ics_recurring",
+    "feed": "https://calendar.google.com/calendar/ical/EXAMPLE_CALENDAR_ID/public/basic.ics",
+    "url": "https://www.millstreetbrewing.example/events",
+    "recur_horizon": 60,
+    "skip_title_re": "private|staff only",
+    "category": "events",
+    "locality": "local",
+    "location_default": "Mill Street Brewing, 40 Mill Street"
+  },
+  "county_parks": {
+    "name": "Lakeside County Parks",
+    "type": "tribe_api",
+    "url": "https://parks.lakesidecounty.example/events/",
+    "venue_id": 12,
+    "category": "events",
+    "locality": "nearby",
+    "location_default": "Lakeside County park",
+    "locality_rules": [
+      { "location_match": "riverton", "locality": "local" }
+    ]
+  },
+  "farmers_market": {
+    "name": "Riverton Farmers Market",
+    "type": "static_weekly",
+    "event_title": "Riverton Farmers Market",
+    "weekday": 5,
+    "time": "8:30 AM",
+    "end_time": "1:00 PM",
+    "until": "2027-10-30",
+    "url": "https://www.rivertonmarket.example/",
+    "description": "Weekly market with local farms, food and crafts.",
+    "category": "events",
+    "locality": "local",
+    "location_default": "Depot Square, Riverton"
+  },
+
+  "arts_council": {
+    "_note": "Firecrawl reads the page and returns the events. Needs FIRECRAWL_API_KEY.",
+    "name": "Riverton Arts Council",
+    "type": "firecrawl",
+    "url": "https://www.rivertonarts.example/whats-on",
+    "prompt": "Only list public events. Ignore classes that have already started.",
+    "category": "events",
+    "locality": "local",
+    "location_default": "Riverton Arts Center"
+  },
+  "theater": {
+    "_note": "A built-in parser, with Firecrawl doing the fetching because the site needs JavaScript.",
+    "name": "Depot Theater",
+    "type": "events_manager",
+    "fetch": "firecrawl",
+    "firecrawl": { "wait_ms": 2000 },
+    "url": "https://www.depottheater.example/events/",
+    "category": "events",
+    "locality": "local",
+    "location_default": "Depot Theater, 5 Station Road"
+  },
+  "senior_center": {
+    "_note": "Your own scraper: any program that prints events as JSON.",
+    "name": "Riverton Senior Center",
+    "type": "command",
+    "command": ["python3", "../examples/scraper-command/scrape.py"],
+    "url": "https://www.rivertonseniors.example/programs",
+    "category": "events",
+    "locality": "local",
+    "location_default": "Riverton Senior Center"
+  },
+  "partner_feed": {
+    "_note": "A JSON document from a URL (or use \"path\" for a file another tool writes).",
+    "name": "Lakeside Events Board",
+    "type": "json",
+    "feed": "https://api.lakesideevents.example/v1/events?town=riverton",
+    "headers": { "Authorization": "Bearer ${LAKESIDE_API_KEY}" },
+    "events_path": "data.items",
+    "map": { "title": "headline", "start": "when.begin", "end": "when.finish", "location": "place" },
+    "category": "events",
+    "locality": "nearby",
+    "location_default": ""
+  },
+  "garden_club": {
+    "_note": "No feed yet. Listed under source coverage as needing an organizer update; members can still add its events by hand.",
+    "name": "Riverton Garden Club",
+    "type": "manual",
+    "url": "https://www.rivertongardenclub.example/",
+    "category": "events",
+    "locality": "local",
+    "location_default": ""
+  }
+}

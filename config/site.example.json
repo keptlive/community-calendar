@@ -1,0 +1,28 @@
+{
+  "name": "Riverton Community Calendar",
+  "short_name": "Riverton",
+  "tagline": "Local events. Familiar faces.",
+  "region_label": "RIVERTON & OUR NEIGHBORS",
+  "base_url": "https://calendar.example.org",
+  "timezone": "America/Chicago",
+  "locality": {
+    "home_label": "Riverton",
+    "home_match": "riverton",
+    "nearby_match": "lakeside|pine hollow|cedar falls"
+  },
+  "home_url": "/",
+  "nav": [
+    { "label": "Calendar", "href": "/calendar" }
+  ],
+  "footer_links": [
+    { "label": "Privacy", "href": "/privacy" },
+    { "label": "Terms", "href": "/terms" }
+  ],
+  "suggest_source_url": "",
+  "signin": {
+    "url": "",
+    "label": "Sign in",
+    "storage_key": "calendar-account"
+  },
+  "user_agent": "RivertonCalendar/1.0 (+https://calendar.example.org/calendar)"
+}

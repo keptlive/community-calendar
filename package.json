@@ -1,0 +1,27 @@
+{
+  "name": "community-calendar",
+  "version": "1.0.0",
+  "description": "Self-hosted community events calendar with pluggable data sources",
+  "license": "MIT",
+  "private": true,
+  "type": "commonjs",
+  "main": "server/calendar/index.js",
+  "bin": {
+    "calendar-account": "bin/calendar-account.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js --dev",
+    "demo": "node server.js --demo",
+    "collect": "python3 collectors/collect.py",
+    "test": "node --test test/*.test.cjs",
+    "test:collectors": "python3 -m unittest discover -s collectors/tests",
+    "test:all": "npm test && npm run test:collectors"
+  },
+  "dependencies": {
+    "cheerio": "1.2.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

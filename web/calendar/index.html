@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#234d3d" />
+    <title>Community Calendar</title>
+    <meta
+      name="description"
+      content="Find something to do nearby. Community events, school dates, registration reminders and plans with friends."
+    />
+    <link rel="stylesheet" href="/calendar/assets/calendar.css" />
+    <link rel="stylesheet" href="/calendar/assets/refinement.css" />
+    <!-- Site name, time zone and wording. See docs/configuration.md. -->
+    <script src="/public/calendar/site.js" defer></script>
+    <script src="/calendar/assets/planning.js" defer></script>
+    <script src="/calendar/assets/calendar.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#events">Skip to events</a>
+    <header class="masthead">
+      <a class="brand" href="/" data-site-href="home"
+        ><b data-site="name">Community Calendar</b
+        ><small data-site="tagline">Local events. Familiar faces.</small></a
+      >
+      <nav aria-label="Site" id="site-nav" hidden></nav>
+      <button class="account quiet" id="account">Your account ↗</button>
+    </header>
+    <main id="calendar-main">
+      <p id="preview-notice" class="preview-notice" hidden>
+        Working preview · Changes here are saved on this machine only.
+      </p>
+      <section class="intro">
+        <div>
+          <p class="eyebrow" data-site="region" hidden></p>
+          <h1>Life happens here.</h1>
+          <p class="lede">
+            Local events. Familiar faces.<br class="wide" />
+            A little more to look forward to.
+          </p>
+        </div>
+        <button class="contribute" id="hero-add">
+          <span class="camera-art" aria-hidden="true"
+            ><svg viewBox="0 0 48 48">
+              <path d="M8 14h9l3-5h9l3 5h8v25H8z" />
+              <circle cx="24" cy="26" r="8" />
+              <path d="M35 19h2" /></svg></span
+          ><span
+            ><strong>Seen a flyer around town?</strong
+            ><small>Take a photo. We’ll fill in the details.</small
+            ><b>Add an event <span aria-hidden="true">↗</span></b></span
+          >
+        </button>
+      </section>
+      <section class="finder" aria-labelledby="find-title">
+        <div class="searchline">
+          <h2 id="find-title">Find something to do</h2>
+          <label class="search"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="6" />
+              <path d="m15 15 5 5" /></svg
+            ><input
+              id="search"
+              autocomplete="off"
+              aria-controls="events"
+              type="search"
+              placeholder="Try “chess”, “hike”, or an organization"
+              aria-label="Search events"
+          /></label>
+        </div>
+        <div class="quick" role="group" aria-label="Quick filters">
+          <button data-range="today" aria-pressed="false">Today</button
+          ><button data-range="weekend" aria-pressed="false">
+            This weekend</button
+          ><span class="divider"></span
+          ><button data-filter="free" aria-pressed="false">Free</button
+          ><button data-filter="kids" aria-pressed="false">Kids</button
+          ><button data-filter="adults" aria-pressed="false">Adults</button
+          ><button data-filter="indoors" aria-pressed="false">Indoors</button
+          ><button data-filter="dropin" aria-pressed="false">
+            No registration</button
+          ><button
+            id="filter-toggle"
+            class="mobile-only"
+            aria-expanded="false"
+            aria-controls="filters"
+          >
+            More filters
+          </button>
+        </div>
+      </section>
+      <nav class="mobile-nav" aria-label="Calendar sections">
+        <button data-view="agenda" class="active">Upcoming</button
+        ><button data-view="registration">Registration</button
+        ><button data-view="plan">My plan</button>
+      </nav>
+      <div class="workspace">
+        <aside id="filters">
+          <div class="rail-heading">
+            Make it your calendar<button id="reset" class="text-button">
+              Reset
+            </button>
+          </div>
+          <label class="toggle"
+            ><input type="checkbox" id="nearby" /><span
+              >Include nearby towns</span
+            ></label
+          ><label class="toggle"
+            ><input type="checkbox" id="school-layer" /><span
+              >Include school-day notices</span
+            ></label
+          >
+          <div class="filter-block">
+            <label for="ondate">On a particular day</label
+            ><input type="date" id="ondate" />
+            <div class="two">
+              <label
+                >Age<input
+                  id="age"
+                  aria-describedby="age-note"
+                  type="number"
+                  min="0"
+                  max="120"
+                  placeholder="Any" /></label
+              ><label
+                >Category<select id="category">
+                  <option value="">All events</option>
+                  <option value="events">Community</option>
+                  <option value="government">Civic meetings</option>
+                  <option value="schools">School dates</option>
+                </select></label
+              >
+            </div>
+            <p class="hint" id="age-note" hidden>
+              Age filters use stated ages. Grade-based and unspecified groups
+              may have other suitable events.
+            </p>
+            <label for="source">Organization</label
+            ><select id="source">
+              <option value="">All organizations</option>
+            </select>
+          </div>
+          <div class="rail-links">
+            <button data-view="agenda" class="rail-link active">
+              <span>All upcoming events</span>↗</button
+            ><button data-view="registration" class="rail-link">
+              <span>Register now, attend later</span>↗</button
+            ><button data-view="schools" class="rail-link">
+              <span>School-day planning</span>↗</button
+            ><button data-view="newcomer" class="rail-link">
+              <span>New here? Start here</span>↗</button
+            ><button data-view="plan" class="rail-link">
+              <span>My plan <b id="plan-count">0</b></span
+              >↗</button
+            ><button data-view="updates" class="rail-link">
+              <span>Your updates</span>↗</button
+            ><button data-view="mine" class="rail-link">
+              <span>My events</span>↗
+            </button>
+          </div>
+          <button class="subscribe rail-action" id="subscribe">
+            ↗ Add this calendar to your app</button
+          ><button class="digest-card" id="digest">
+            <span class="eyebrow">A THURSDAY TRADITION</span
+            ><strong data-site="digest-title">Your weekend.</strong
+            ><span>A few good ideas, picked for your interests.</span
+            ><b>Choose your preferences →</b></button
+          ><button class="source-link text-button" id="source-health">
+            Source freshness & coverage</button
+          ><a class="source-link" id="suggest-source" href="#" hidden
+            >Suggest a source ↗</a
+          >
+          <button id="apply-filters" class="primary mobile-only">
+            Show matching events →
+          </button>
+        </aside>
+        <section class="agenda" aria-label="Calendar">
+          <div class="agenda-top">
+            <div>
+              <p class="eyebrow" id="view-kicker">YOUR COMMUNITY CALENDAR</p>
+              <h2 id="view-title" tabindex="-1">Coming up</h2>
+            </div>
+            <div class="views" role="group" aria-label="Calendar view">
+              <button id="list-view" aria-pressed="true">List</button
+              ><button id="month-view" aria-pressed="false">Month</button>
+            </div>
+          </div>
+          <div class="datebar">
+            <div class="date-nav">
+              <button id="prev-month" aria-label="Previous month">‹</button
+              ><input
+                id="month"
+                type="month"
+                aria-label="Jump to month"
+              /><button id="next-month" aria-label="Next month">›</button>
+            </div>
+            <button id="today" class="text-button">Back to today</button
+            ><span
+              id="result-count"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              >Loading events…</span
+            >
+          </div>
+          <div
+            id="active-filters"
+            class="active-filters"
+            aria-label="Selected filters"
+          ></div>
+          <div
+            id="week-ribbon"
+            class="week-ribbon"
+            aria-label="Choose a day"
+          ></div>
+          <div id="source-status" class="notice" hidden></div>
+          <div id="view-description"></div>
+          <div id="events" tabindex="-1" aria-busy="true">
+            <div class="loading">Gathering the community calendar…</div>
+          </div>
+          <button id="more" class="load-more" hidden>Show more events ↓</button>
+          <p class="footnote">
+            Times are shown in <span data-site="timezone">local time</span>.
+            Details come from organizers and community contributors. Check the
+            original listing before heading out.
+          </p>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <a href="/" data-site-href="home" data-site="name">Community Calendar</a>
+      <div>
+        <span id="site-footer-links" hidden></span
+        ><button id="footer-add" class="text-button">Add an event</button>
+      </div>
+    </footer>
+    <button id="floating-add" class="primary floating">＋ Add event</button>
+    <div
+      id="toast"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      hidden
+    ></div>
+    <dialog id="detail-dialog" aria-labelledby="detail-title">
+      <button class="close" aria-label="Close event details">×</button>
+      <div id="detail-content"></div>
+    </dialog>
+    <dialog id="add-dialog" class="add-dialog" aria-labelledby="add-title">
+      <button class="close" aria-label="Close event editor">×</button>
+      <div class="dialog-heading">
+        <p class="eyebrow">BRING THE COMMUNITY TOGETHER</p>
+        <h2 id="add-title">Add something good.</h2>
+        <p id="add-subtitle">
+          A photo, a link, or a few details. You check it, then it’s on the
+          calendar.
+        </p>
+      </div>
+      <div id="signin-required" class="notice" hidden>
+        <strong>Sign in to publish.</strong>
+        <p>Sign in, then come back here. Your draft will stay open.</p>
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener"
+          data-site-href="signin"
+          data-site="signin-label"
+          >Sign in ↗</a
+        ><button id="check-signin">I’ve signed in</button>
+      </div>
+      <div id="add-options">
+        <div class="add-options">
+          <button id="camera">
+            <span class="option-icon">◎</span><strong>Take a photo</strong
+            ><small>Point your camera at a flyer.</small></button
+          ><button id="upload">
+            <span class="option-icon">↑</span><strong>Upload a flyer</strong
+            ><small>Use a photo or screenshot.</small></button
+          ><button id="manual">
+            <span class="option-icon">＋</span><strong>Type the details</strong
+            ><small>Start with a blank event.</small>
+          </button>
+        </div>
+        <input
+          type="file"
+          id="camera-file"
+          accept="image/*"
+          capture="environment"
+          hidden
+        /><input type="file" id="upload-file" accept="image/*" hidden />
+        <form id="link-form" class="link-form">
+          <label for="event-link">Or paste an event link</label>
+          <div>
+            <input
+              id="event-link"
+              type="url"
+              placeholder="https://organizer.example/event"
+            /><button class="secondary">Read link →</button>
+          </div>
+        </form>
+        <p class="hint">
+          Your photo is used to fill in the form. It is not published with the
+          event.
+        </p>
+      </div>
+      <div id="extracting" role="status" aria-live="polite" hidden>
+        <div class="processing-mark">◎</div>
+        <h3>Reading the event details…</h3>
+        <p>Dates, times, places, and the small print.</p>
+      </div>
+      <div id="extraction-error" class="notice error" role="alert" hidden></div>
+      <p
+        id="extraction-announcement"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+      ></p>
+      <form id="event-form" hidden>
+        <p class="hint" style="margin-top: 18px">
+          All event and registration times are in
+          <span data-site="timezone">local time</span>.
+        </p>
+        <div
+          id="draft-questions"
+          class="notice"
+          tabindex="-1"
+          role="group"
+          aria-label="Check extracted details"
+          hidden
+        ></div>
+        <div id="draft-picker" hidden>
+          <label>Events found<select id="draft-select"></select></label>
+        </div>
+        <div class="editor-layout">
+          <aside id="photo-aside" hidden>
+            <img
+              id="photo-preview"
+              alt="Your flyer, for checking the event details"
+            />
+            <p class="hint">Check the details against your original.</p>
+            <button type="button" id="expand-photo" class="text-button">
+              Enlarge flyer ↗
+            </button>
+          </aside>
+          <div class="editor-fields">
+            <label
+              >Event name <span aria-hidden="true">*</span
+              ><input
+                name="title"
+                required
+                maxlength="180"
+                placeholder="Give your event a clear name"
+            /></label>
+            <div class="two">
+              <label>Date *<input name="date" type="date" required /></label
+              ><label
+                >Start time *<input name="time" type="time" required
+              /></label>
+            </div>
+            <label class="toggle"
+              ><input name="all_day" type="checkbox" />All-day event</label
+            >
+            <div class="two">
+              <label>End date<input name="end_date" type="date" /></label
+              ><label>End time<input name="end_time" type="time" /></label>
+            </div>
+            <label
+              >Venue or online location *<input
+                name="location"
+                required
+                maxlength="350"
+                placeholder="Venue name and street address, or online" /></label
+            ><label
+              >What’s happening?<textarea
+                name="description"
+                rows="3"
+                maxlength="4000"
+              ></textarea>
+            </label>
+            <div class="two">
+              <label>Organizer<input name="organizer" maxlength="180" /></label
+              ><label
+                >Area<select name="locality">
+                  <option value="local" data-site-value="home" data-site="home-label">
+                    In town
+                  </option>
+                  <option value="nearby">Nearby town</option>
+                </select></label
+              >
+            </div>
+            <label>Organizer’s event link<input name="url" type="url" /></label>
+            <details open>
+              <summary>Cost, ages & registration</summary>
+              <div class="two">
+                <label
+                  >Total cost<input
+                    name="cost"
+                    placeholder="e.g. Free, or $15 + $2 fee" /></label
+                ><label
+                  >Age groups<input
+                    name="ages"
+                    placeholder="e.g. Adults, grades K–4"
+                /></label>
+              </div>
+              <div class="two">
+                <label
+                  >Minimum age (if stated)<input
+                    name="age_min"
+                    type="number"
+                    min="0"
+                    max="120" /></label
+                ><label
+                  >Maximum age (if stated)<input
+                    name="age_max"
+                    type="number"
+                    min="0"
+                    max="120"
+                /></label>
+              </div>
+              <div class="two">
+                <label
+                  >Registration<select name="registration">
+                    <option value="unknown">Details not provided</option>
+                    <option value="drop-in">Drop in · no registration</option>
+                    <option value="required">Registration required</option>
+                    <option value="opens-soon">Registration opens soon</option>
+                    <option value="waitlist">Confirmed waitlist</option>
+                    <option value="closed">Registration closed</option>
+                  </select></label
+                ><label
+                  >Registration link<input name="registration_url" type="url"
+                /></label>
+              </div>
+              <div class="two">
+                <label
+                  >Registration opens<input
+                    name="registration_opens"
+                    type="datetime-local" /></label
+                ><label
+                  >Registration deadline<input
+                    name="registration_deadline"
+                    type="datetime-local"
+                /></label>
+              </div>
+            </details>
+            <details>
+              <summary>Practical details & recurring sessions</summary>
+              <div class="two">
+                <label
+                  >Setting<select name="setting">
+                    <option value="unknown">Details not provided</option>
+                    <option value="indoors">Indoors</option>
+                    <option value="outdoors">Outdoors</option>
+                    <option value="online">Online</option>
+                    <option value="mixed">Indoor & outdoor</option>
+                  </select></label
+                ><label
+                  >Category<select name="category">
+                    <option value="events">Community event</option>
+                    <option value="schools">School date</option>
+                    <option value="government">Civic meeting</option>
+                  </select></label
+                >
+              </div>
+              <label
+                >Accessibility<input
+                  name="accessibility"
+                  placeholder="Organizer-provided access information" /></label
+              ><label>Parking<input name="parking" /></label
+              ><label>Rain plan<input name="rain_plan" /></label
+              ><label
+                >Newcomers welcome<input
+                  name="welcoming"
+                  placeholder="e.g. Come alone. Beginners welcome. Equipment supplied." /></label
+              ><label
+                >Interests / tags<input
+                  name="tags"
+                  placeholder="Separate with commas: music, walking, volunteering"
+              /></label>
+              <div id="repeat-fields" class="two">
+                <label
+                  >Repeat<select name="repeat_interval">
+                    <option value="none">One event</option>
+                    <option value="weekly">Every week</option>
+                    <option value="biweekly">Every two weeks</option>
+                    <option value="daily">Every day</option>
+                  </select></label
+                ><label
+                  >Number of sessions<input
+                    name="repeat_count"
+                    type="number"
+                    min="1"
+                    max="52"
+                    value="1"
+                /></label>
+              </div>
+              <p class="hint">
+                Each session can be changed or canceled separately.
+              </p>
+            </details>
+            <details>
+              <summary>Civic meeting links</summary>
+              <label
+                >What’s on the agenda?<textarea
+                  name="agenda"
+                  rows="2"
+                ></textarea></label
+              ><label>How to attend<input name="attendance" /></label
+              ><label
+                >How to submit comments<input
+                  name="comment_instructions" /></label
+              ><label
+                >Watch / recording link<input
+                  name="watch_url"
+                  type="url" /></label
+              ><label
+                >Related reporting<input name="reporting_url" type="url"
+              /></label>
+            </details>
+            <div id="edit-status" hidden>
+              <label
+                >Status<select name="status">
+                  <option value="scheduled">Scheduled</option>
+                  <option value="canceled">Canceled</option>
+                  <option value="postponed">Postponed</option>
+                </select></label
+              >
+              <p class="hint">
+                Changes appear prominently and notify people who chose to follow
+                this event.
+              </p>
+            </div>
+            <label class="confirm"
+              ><input name="confirmed" type="checkbox" required /><span
+                >I’ve checked the details and want to publish this event to the
+                community calendar.</span
+              ></label
+            >
+            <div
+              id="publish-error"
+              class="notice error"
+              role="alert"
+              hidden
+            ></div>
+            <button id="publish" class="primary" type="submit">
+              Publish event →
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="utility-dialog" aria-labelledby="utility-title">
+      <button class="close" aria-label="Close panel">×</button>
+      <div id="utility-content"></div>
+    </dialog>
+  </body>
+</html>

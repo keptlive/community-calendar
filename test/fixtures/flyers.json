@@ -1,0 +1,264 @@
+[
+ {
+  "id": "clean",
+  "lines": [
+   "Riverton Community Craft Day",
+   "Saturday, November 28, 2026",
+   "10:00 AM - 12:00 PM",
+   "Ages 6-10 with a caregiver",
+   "FREE - no registration required",
+   "Indoors at Riverton Public Library",
+   "12 Mill Street",
+   "Materials provided. Beginners welcome.",
+   "Hosted by Example Craft Club"
+  ],
+  "expected": [
+   {
+    "title": "Riverton Community Craft Day",
+    "date": "2026-11-28",
+    "time": "10:00",
+    "end_time": "12:00",
+    "location": "Riverton Public Library",
+    "age_min": 6,
+    "age_max": 10,
+    "registration": "drop-in",
+    "setting": "indoors",
+    "cost": "FREE"
+   }
+  ]
+ },
+ {
+  "id": "registration",
+  "lines": [
+   "Winter Pottery Workshop",
+   "Saturday, December 12, 2026",
+   "2:00 PM - 4:00 PM",
+   "Registration opens November 20, 2026 at 9:00 AM",
+   "Register by December 5, 2026 at 5:00 PM",
+   "At Riverton Community Center",
+   "Ages 12-17",
+   "$25 class fee plus $8 materials",
+   "Registration required. Join the waitlist if full."
+  ],
+  "expected": [
+   {
+    "title": "Winter Pottery Workshop",
+    "date": "2026-12-12",
+    "time": "14:00",
+    "end_time": "16:00",
+    "location": "Riverton Community Center",
+    "age_min": 12,
+    "age_max": 17,
+    "registration_opens": "2026-11-20T09:00",
+    "registration_deadline": "2026-12-05T17:00",
+    "cost": "$25"
+   }
+  ]
+ },
+ {
+  "id": "two_events",
+  "columns": true,
+  "lines": [
+   "Neighborhood Weekend",
+   "Family Story Hour",
+   "Saturday, November 28, 2026",
+   "10:00 AM - 11:00 AM",
+   "At Riverton Public Library",
+   "Ages 3-6",
+   "Free admission. Drop-in.",
+   "Evening Jazz Session",
+   "Sunday, November 29, 2026",
+   "7:00 PM - 9:00 PM",
+   "At Riverfront Hall",
+   "Adults 18+",
+   "Tickets $15. Registration required."
+  ],
+  "groups": [
+   [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   [
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  ],
+  "expected": [
+   {
+    "title": "Family Story Hour",
+    "date": "2026-11-28",
+    "time": "10:00",
+    "location": "Riverton Public Library",
+    "age_min": 3,
+    "age_max": 6,
+    "registration": "drop-in",
+    "cost": "Free"
+   },
+   {
+    "title": "Evening Jazz Session",
+    "date": "2026-11-29",
+    "time": "19:00",
+    "location": "Riverfront Hall",
+    "cost": "$15",
+    "registration": "required"
+   }
+  ]
+ },
+ {
+  "id": "missing_year",
+  "lines": [
+   "Community Garden Walk",
+   "Saturday, November 28",
+   "11:00 AM - 12:00 PM",
+   "At Mill Pond Park",
+   "Free parking available",
+   "Bring water and comfortable shoes"
+  ],
+  "expected": [
+   {
+    "title": "Community Garden Walk",
+    "date": "",
+    "time": "11:00",
+    "cost": "",
+    "accessibility": ""
+   }
+  ],
+  "question": "year"
+ },
+ {
+  "id": "ambiguous_time",
+  "lines": [
+   "Neighbors Board Game Day",
+   "November 28, 2026",
+   "11-1 PM",
+   "At Riverton Community Center",
+   "Beginners welcome. Come alone.",
+   "No membership required"
+  ],
+  "expected": [
+   {
+    "title": "Neighbors Board Game Day",
+    "date": "2026-11-28",
+    "time": "",
+    "registration": "unknown",
+    "cost": ""
+   }
+  ],
+  "question": "AM or PM"
+ },
+ {
+  "id": "all_day",
+  "lines": [
+   "Winter Coat Collection",
+   "December 5, 2026",
+   "All day",
+   "At Municipal Building",
+   "Free admission",
+   "Step-free entrance. Accessible restroom.",
+   "Parking behind the building"
+  ],
+  "expected": [
+   {
+    "title": "Winter Coat Collection",
+    "date": "2026-12-05",
+    "time": "",
+    "all_day": true,
+    "location": "Municipal Building",
+    "accessibility": "Accessible",
+    "parking": "Parking"
+   }
+  ]
+ },
+ {
+  "id": "rain",
+  "lines": [
+   "Riverfront Nature Walk",
+   "November 28, 2026",
+   "9:00 AM - 10:30 AM",
+   "Outdoors at Mill Pond Park",
+   "Rain date: November 29, 2026",
+   "Ages 8-12",
+   "Registration required",
+   "$5 per child. Adults free.",
+   "No wheelchair access on this trail"
+  ],
+  "expected": [
+   {
+    "title": "Riverfront Nature Walk",
+    "date": "2026-11-28",
+    "time": "09:00",
+    "end_time": "10:30",
+    "setting": "outdoors",
+    "age_min": 8,
+    "age_max": 12,
+    "rain_plan": "Rain date",
+    "accessibility": "No wheelchair"
+   }
+  ]
+ },
+ {
+  "id": "weekday_conflict",
+  "lines": [
+   "Community Repair Cafe",
+   "Sunday, November 28, 2026",
+   "2:00 PM - 5:00 PM",
+   "At Riverton Public Library",
+   "Drop-in. Donations welcome."
+  ],
+  "expected": [
+   {
+    "title": "Community Repair Cafe",
+    "date": "2026-11-28",
+    "time": "14:00"
+   }
+  ],
+  "question": "weekday"
+ },
+ {
+  "id": "recurring",
+  "lines": [
+   "Tuesday Walking Club",
+   "First meeting December 1, 2026",
+   "Every Tuesday at 9:00 AM",
+   "At Willow Bend Park",
+   "Beginners welcome. Come alone.",
+   "No membership required"
+  ],
+  "expected": [
+   {
+    "title": "Tuesday Walking Club",
+    "date": "2026-12-01",
+    "time": "09:00"
+   }
+  ],
+  "question": "recurring"
+ },
+ {
+  "id": "overnight",
+  "lines": [
+   "New Year Stargazing",
+   "December 31, 2026",
+   "11:00 PM - 1:00 AM",
+   "At Willow Bend Park",
+   "Adults only",
+   "Dress warmly"
+  ],
+  "expected": [
+   {
+    "title": "New Year Stargazing",
+    "date": "2026-12-31",
+    "time": "23:00",
+    "end_time": "01:00",
+    "end_date": "2027-01-01"
+   }
+  ]
+ }
+]

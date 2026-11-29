@@ -1,0 +1,59 @@
+# nginx in front of the standalone server (node server.js on 127.0.0.1:4873).
+# Replace calendar.example.org and the certificate paths.
+
+# In the http {} block (for example /etc/nginx/conf.d/calendar-ratelimit.conf):
+#   limit_req_zone $binary_remote_addr zone=calendar_api:10m rate=60r/m;
+
+server {
+    listen 80;
+    server_name calendar.example.org;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name calendar.example.org;
+    ssl_certificate     /etc/letsencrypt/live/calendar.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/calendar.example.org/privkey.pem;
+
+    # The photo reader takes one image of up to 5 MB (8 MB as JSON) and may
+    # need over two minutes on a small server.
+    location = /public/calendar/extract {
+        limit_req zone=calendar_api burst=15 nodelay;
+        client_max_body_size 8M;
+        proxy_read_timeout 140s;
+        proxy_pass http://127.0.0.1:4873;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location /public/calendar/ {
+        limit_req zone=calendar_api burst=60 nodelay;
+        client_max_body_size 200k;
+        proxy_pass http://127.0.0.1:4873;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:4873;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+
+# --- Calendar inside another site -------------------------------------------
+# When a host application serves the API (docs/host-integration.md), nginx can
+# serve the page and assets straight from the checkout:
+#
+#   location = /calendar  { alias /opt/community-calendar/web/calendar/index.html;
+#                           default_type text/html; add_header Cache-Control "no-cache"; }
+#   location = /calendar/ { return 308 /calendar$is_args$args; }
+#   location ^~ /calendar/assets/ { alias /opt/community-calendar/web/calendar/;
+#                           add_header Cache-Control "no-cache";
+#                           add_header X-Content-Type-Options "nosniff" always; }
+#   location /fonts/      { root /opt/community-calendar/web; expires 30d; }
+#   location = /public/calendar/extract { client_max_body_size 8M; proxy_read_timeout 140s;
+#                           proxy_pass http://127.0.0.1:<host app port>; ... }
+#   # /public/calendar/ goes to the host application like its other public routes.

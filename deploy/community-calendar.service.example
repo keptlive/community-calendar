@@ -1,0 +1,38 @@
+# Standalone calendar server. Copy to /etc/systemd/system/community-calendar.service,
+# adjust the paths and user, then: systemctl enable --now community-calendar
+[Unit]
+Description=Community Calendar
+After=network.target
+
+[Service]
+Type=simple
+User=calendar
+WorkingDirectory=/opt/community-calendar
+ExecStart=/usr/bin/node /opt/community-calendar/server.js
+Restart=on-failure
+RestartSec=5
+
+Environment=PORT=4873
+Environment=HOST=127.0.0.1
+# Private data: events, preferences, accounts. Back this folder up.
+Environment=CALENDAR_DATA_DIR=/var/lib/community-calendar
+Environment=CALENDAR_SITE_CONFIG=/etc/community-calendar/site.json
+Environment=CALENDAR_SOURCES_FILE=/etc/community-calendar/sources.json
+Environment=CALENDAR_PYTHON=/opt/community-calendar/.venv/bin/python
+# Behind nginx (deploy/nginx.conf.example), take the visitor address from it.
+Environment=CALENDAR_TRUST_PROXY=1
+# Photo reader (optional, see docs/photo-pipeline.md):
+#Environment=CALENDAR_OCR_PYTHON=/usr/bin/python3
+#Environment=CALENDAR_LOCAL_MODEL_URL=http://127.0.0.1:8098
+# Firecrawl sources (optional, see docs/data-sources.md). Keep keys in a
+# root-only file rather than in this unit:
+#EnvironmentFile=/etc/community-calendar/secrets.env
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/community-calendar
+
+[Install]
+WantedBy=multi-user.target

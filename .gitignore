@@ -1,0 +1,19 @@
+# Private data and deployment settings never go in the repository.
+/data/
+/demo-data/
+/config/site.json
+/config/sources.json
+/collectors/plugins/*
+!/collectors/plugins/README.md
+*.env
+
+# Local model files for the photo reader
+/models/
+*.gguf
+
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
