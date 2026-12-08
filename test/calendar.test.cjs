@@ -19,7 +19,7 @@ const SITE = {
   short_name: "Riverton",
   base_url: "https://calendar.example.org",
   timezone: "America/Chicago",
-  locality: { home_match: "riverton", nearby_match: "lakeside|cedar falls" },
+  locality: { home_match: "riverton", nearby_match: "lakeside|maple hollow" },
 };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "calendar-test-"));
 const L = lib.create(loadSite(SITE));
@@ -415,9 +415,10 @@ test("event pages: a UTC time is converted, a local one is kept as written", () 
     "https://x.example/e",
     "America/Chicago",
   );
+  // No end date unless the page states an end (descriptions.md).
   assert.deepEqual(
     [local.date, local.time, local.end_date, local.end_time],
-    ["2026-12-05", "19:00", "2026-12-05", ""],
+    ["2026-12-05", "19:00", "", ""],
   );
 });
 
@@ -430,7 +431,7 @@ test("refresh: reads the collector's file, keeps listings when it breaks", async
       id: "e2",
       title: "Bird Walk",
       locality: "nearby",
-      location: "Cedar Falls",
+      location: "Maple Hollow",
     }),
   ]);
   let result = await calendar.refresh({ enrich: false });
@@ -530,7 +531,7 @@ test("server: pages, API, sign-in, ownership", async (t) => {
       id: "e2",
       title: "Bird Walk",
       locality: "nearby",
-      location: "Cedar Falls",
+      location: "Maple Hollow",
     }),
   ]);
   fs.writeFileSync(

@@ -17,6 +17,14 @@ server {
     ssl_certificate     /etc/letsencrypt/live/calendar.example.org/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/calendar.example.org/privkey.pem;
 
+    # Compress text: the page, its scripts and styles, and the API's JSON.
+    # (The Node server also gzips its static files; nginx covers the API.)
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml text/calendar;
+
     # The photo reader takes one image of up to 5 MB (8 MB as JSON) and may
     # need over two minutes on a small server.
     location = /public/calendar/extract {
@@ -45,7 +53,8 @@ server {
 
 # --- Calendar inside another site -------------------------------------------
 # When a host application serves the API (docs/host-integration.md), nginx can
-# serve the page and assets straight from the checkout:
+# serve the page and assets straight from the checkout (the assets location
+# covers the search topics in web/calendar/topics/ and site-topics/ too):
 #
 #   location = /calendar  { alias /opt/community-calendar/web/calendar/index.html;
 #                           default_type text/html; add_header Cache-Control "no-cache"; }

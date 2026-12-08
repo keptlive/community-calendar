@@ -23,6 +23,8 @@
 //                            package name, community-notify)
 //   MAILGUN_API_KEY          the email key for that module
 const http = require("node:http");
+const zlib = require("node:zlib");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createCalendar } = require("./server/calendar");
@@ -40,6 +42,8 @@ const TYPES = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 const SECURITY = {
   "X-Content-Type-Options": "nosniff",
@@ -141,6 +145,21 @@ function createServer(options = {}) {
     // With community-notify, alerts go out by email or to phones. Without
     // it they appear in "Your updates" on the page only.
     notify: options.notify || members?.notify,
+    notifications:
+      options.notifications ||
+      (members
+        ? {
+            enabled: true,
+            mode: "module",
+            client_url: members.prefix + "client.js",
+            account_url:
+              members.prefix +
+              "?return=" +
+              encodeURIComponent(site.home_url || "/calendar"),
+            push: true,
+            email: true,
+          }
+        : undefined),
     collectorScript: collect
       ? path.join(ROOT, "collectors/collect.py")
       : undefined,
@@ -158,16 +177,234 @@ function createServer(options = {}) {
     res.writeHead(status, { ...SECURITY, ...headers });
     res.end(body);
   }
-  function file(res, base, relative, cache) {
+  // Short content hash for an asset under web/calendar/, cached by mtime+size,
+  // so index.html can reference /calendar/assets/foo.js?v=<hash> and browsers
+  // can cache those files immutably instead of revalidating 12 files per visit.
+  const assetVersions = new Map();
+  function assetVersion(relative) {
+    const target = path.normalize(path.join(WEB, "calendar", relative));
+    if (!target.startsWith(path.join(WEB, "calendar") + path.sep)) return "";
+    try {
+      const stat = fs.statSync(target);
+      if (!stat.isFile()) return "";
+      const kept = assetVersions.get(target);
+      if (kept && kept.mtimeMs === stat.mtimeMs && kept.size === stat.size)
+        return kept.v;
+      const body = fs.readFileSync(target);
+      const v = crypto
+        .createHash("sha256")
+        .update(body)
+        .digest("base64url")
+        .slice(0, 10);
+      assetVersions.set(target, { mtimeMs: stat.mtimeMs, size: stat.size, v });
+      return v;
+    } catch {
+      return "";
+    }
+  }
+  function versionAssets(html) {
+    return html.replace(
+      /(["'])\/calendar\/assets\/([^"'?#]+)\1/g,
+      (m, q, rel) => {
+        const v = assetVersion(rel);
+        return v ? `${q}/calendar/assets/${rel}?v=${v}${q}` : m;
+      },
+    );
+  }
+  const escHtml = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+          c
+        ],
+    );
+  function eventHeadMarkup(e) {
+    const base = site.base_url;
+    const siteName = site.name || "Community Calendar";
+    if (!e) {
+      const desc = site.short_name
+        ? `Find something to do in ${site.short_name}. Community events, school dates, registration reminders and plans with friends.`
+        : "Find something to do nearby. Community events, school dates, registration reminders and plans with friends.";
+      return {
+        title: siteName,
+        desc,
+        extra:
+          `\n    <meta property="og:type" content="website" />` +
+          `\n    <meta property="og:site_name" content="${escHtml(siteName)}" />` +
+          `\n    <meta property="og:title" content="${escHtml(siteName)}" />` +
+          `\n    <meta property="og:description" content="${escHtml(desc)}" />` +
+          `\n    <meta property="og:url" content="${escHtml(base + "/calendar")}" />` +
+          `\n    <meta name="twitter:card" content="summary" />`,
+      };
+    }
+    const when = e.all_day
+      ? e.date
+      : e.time
+        ? `${e.date} at ${e.time}`
+        : e.date;
+    const parts = [when, e.location, e.description].filter(Boolean);
+    const desc = parts.join(" · ").replace(/\s+/g, " ").trim().slice(0, 220);
+    const url = base + "/calendar?event=" + encodeURIComponent(e.id);
+    const statusMap = {
+      canceled: "https://schema.org/EventCancelled",
+      postponed: "https://schema.org/EventPostponed",
+      scheduled: "https://schema.org/EventScheduled",
+    };
+    const modeMap = {
+      online: "https://schema.org/OnlineEventAttendanceMode",
+      hybrid: "https://schema.org/MixedEventAttendanceMode",
+    };
+    const ld = {
+      "@context": "https://schema.org",
+      "@type": "Event",
+      name: e.title,
+      startDate: e.time ? `${e.date}T${e.time}` : e.date,
+      ...(e.end_date || e.end_time
+        ? {
+            endDate: e.end_time
+              ? `${e.end_date || e.date}T${e.end_time}`
+              : e.end_date,
+          }
+        : {}),
+      eventStatus: statusMap[e.status] || statusMap.scheduled,
+      eventAttendanceMode:
+        modeMap[e.setting] || "https://schema.org/OfflineEventAttendanceMode",
+      url,
+      ...(e.description ? { description: e.description.slice(0, 1000) } : {}),
+      ...(e.location
+        ? {
+            location:
+              e.setting === "online"
+                ? { "@type": "VirtualLocation", url: e.online_url || e.url || url }
+                : { "@type": "Place", name: e.location },
+          }
+        : {}),
+      ...(e.source
+        ? { organizer: { "@type": "Organization", name: e.source } }
+        : {}),
+      ...(e.cost && /^free\b/i.test(e.cost)
+        ? { isAccessibleForFree: true }
+        : {}),
+    };
+    const safeLd = JSON.stringify(ld).replace(/</g, "\\u003c");
+    return {
+      title: `${e.title} · ${siteName}`,
+      desc,
+      extra:
+        `\n    <meta property="og:type" content="article" />` +
+        `\n    <meta property="og:site_name" content="${escHtml(siteName)}" />` +
+        `\n    <meta property="og:title" content="${escHtml(e.title)}" />` +
+        `\n    <meta property="og:description" content="${escHtml(desc)}" />` +
+        `\n    <meta property="og:url" content="${escHtml(url)}" />` +
+        `\n    <meta name="twitter:card" content="summary" />` +
+        `\n    <script type="application/ld+json">${safeLd}</script>`,
+    };
+  }
+  let cachedIndex = { key: "", body: null, gzip: null, etag: "" };
+  function serveCalendarHtml(req, res, url) {
+    const target = path.join(WEB, "calendar", "index.html");
+    const eventId = url.searchParams.get("event");
+    const event = eventId ? calendar.get(eventId) : null;
+    fs.stat(target, (error, stat) => {
+      if (error || !stat.isFile()) return send(res, 404, "Not found");
+      let entry;
+      let raw = null;
+      let versioned = null;
+      if (!event) {
+        raw = fs.readFileSync(target, "utf8");
+        versioned = versionAssets(raw);
+        const key = `${stat.mtimeMs}:${stat.size}:${crypto.createHash("sha256").update(versioned).digest("base64url").slice(0, 12)}`;
+        if (cachedIndex.key === key && cachedIndex.body) {
+          entry = cachedIndex;
+        } else {
+          cachedIndex = { key, body: null, gzip: null, etag: "" };
+        }
+      }
+      if (!entry) {
+        if (!versioned) versioned = versionAssets(fs.readFileSync(target, "utf8"));
+        const meta = eventHeadMarkup(event);
+        const html = versioned
+          .replace(/<title>[^<]*<\/title>/, `<title>${escHtml(meta.title)}</title>`)
+          .replace(
+            /<meta\s+name="description"[\s\S]*?\/>/,
+            `<meta name="description" content="${escHtml(meta.desc)}" />`,
+          )
+          .replace(
+            "</head>",
+            meta.extra +
+              '\n    <meta name="calendar-sw" content="/calendar/sw.js" />\n  </head>',
+          );
+        const body = Buffer.from(html, "utf8");
+        entry = {
+          key: event ? "" : cachedIndex.key,
+          body,
+          gzip: zlib.gzipSync(body),
+          etag:
+            '"' +
+            crypto
+              .createHash("sha256")
+              .update(body)
+              .digest("base64url")
+              .slice(0, 22) +
+            '"',
+        };
+        if (!event) cachedIndex = entry;
+      }
+      const headers = {
+        "Cache-Control": "no-cache",
+        ETag: entry.etag,
+        Vary: "Accept-Encoding",
+        "Content-Type": "text/html; charset=utf-8",
+      };
+      if (req.headers["if-none-match"] === entry.etag)
+        return send(res, 304, "", headers);
+      const gzip = /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+      if (gzip) headers["Content-Encoding"] = "gzip";
+      send(res, 200, req.method === "HEAD" ? "" : gzip ? entry.gzip : entry.body, headers);
+    });
+  }
+  // Static files carry an ETag (a browser that has the file gets 304), and
+  // text is sent gzipped when the browser accepts it. Bodies and their
+  // compressed copies are kept until the file changes on disk.
+  const assets = new Map();
+  function file(req, res, base, relative, cache, extraHeaders = {}) {
     // Resolve inside the folder only; anything else is a 404.
     const target = path.normalize(path.join(base, relative));
     if (!target.startsWith(base + path.sep)) return send(res, 404, "Not found");
-    fs.readFile(target, (error, body) => {
-      if (error) return send(res, 404, "Not found");
-      send(res, 200, body, {
-        "Content-Type":
-          TYPES[path.extname(target)] || "application/octet-stream",
+    const type = TYPES[path.extname(target)] || "application/octet-stream";
+    const serve = (a) => {
+      const headers = {
+        ...extraHeaders,
         "Cache-Control": cache,
+        ETag: a.etag,
+        Vary: "Accept-Encoding",
+      };
+      if (req.headers["if-none-match"] === a.etag)
+        return send(res, 304, "", headers);
+      const gzip = a.gzip && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+      if (gzip) headers["Content-Encoding"] = "gzip";
+      send(res, 200, req.method === "HEAD" ? "" : gzip ? a.gzip : a.body, {
+        ...headers,
+        "Content-Type": type,
+      });
+    };
+    fs.stat(target, (error, stat) => {
+      if (error || !stat.isFile()) return send(res, 404, "Not found");
+      const kept = assets.get(target);
+      if (kept && kept.mtimeMs === stat.mtimeMs && kept.size === stat.size)
+        return serve(kept);
+      fs.readFile(target, (error, body) => {
+        if (error) return send(res, 404, "Not found");
+        const a = {
+          mtimeMs: stat.mtimeMs,
+          size: stat.size,
+          body,
+          etag: '"' + crypto.createHash("sha256").update(body).digest("base64url").slice(0, 22) + '"',
+          gzip: /^(?:text\/|image\/svg)/.test(type) && body.length > 1024 ? zlib.gzipSync(body) : null,
+        };
+        if (body.length < 4 * 1024 * 1024) assets.set(target, a);
+        serve(a);
       });
     });
   }
@@ -199,17 +436,24 @@ function createServer(options = {}) {
       return send(res, 302, "", { Location: "/calendar" + url.search });
     if (route === "/calendar/")
       return send(res, 308, "", { Location: "/calendar" + url.search });
-    if (route === "/calendar")
-      return file(res, WEB, "calendar/index.html", "no-cache");
+    if (route === "/calendar") return serveCalendarHtml(req, res, url);
+    if (route === "/calendar/sw.js")
+      return file(req, res, path.join(WEB, "calendar"), "sw.js", "no-cache", {
+        "Service-Worker-Allowed": "/calendar",
+      });
     if (route.startsWith("/calendar/assets/"))
       return file(
+        req,
         res,
         path.join(WEB, "calendar"),
         route.slice("/calendar/assets/".length),
-        "no-cache",
+        url.searchParams.has("v")
+          ? "public,max-age=31536000,immutable"
+          : "no-cache",
       );
     if (route.startsWith("/fonts/"))
       return file(
+        req,
         res,
         path.join(WEB, "fonts"),
         route.slice("/fonts/".length),

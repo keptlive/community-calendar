@@ -1,0 +1,10 @@
+{
+  "name": "Community Calendar",
+  "short_name": "Calendar",
+  "description": "Local events, school dates, civic meetings, and plans with friends.",
+  "start_url": "/calendar",
+  "scope": "/calendar",
+  "display": "standalone",
+  "background_color": "#f7f6f0",
+  "theme_color": "#234d3d"
+}

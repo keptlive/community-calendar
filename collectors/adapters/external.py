@@ -44,6 +44,8 @@ def _records(document, src):
 
 def _events(ctx, document):
     records = _records(document, ctx.src)
+    if not records:
+        ctx.nothing_listed()  # a well-formed, empty list
     events = [event for event in (ctx.from_record(r) for r in records) if event]
     ctx.log(f"{len(events)} events from {len(records)} records")
     return events

@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#234d3d" />
+    <link rel="manifest" href="/calendar/assets/manifest.webmanifest" />
     <title>Community Calendar</title>
     <meta
       name="description"
@@ -14,6 +15,18 @@
     <!-- Site name, time zone and wording. See docs/configuration.md. -->
     <script src="/public/calendar/site.js" defer></script>
     <script src="/calendar/assets/planning.js" defer></script>
+    <!-- What the page shows, kept in its address. See docs/api.md, "Links
+         to the calendar page". -->
+    <script src="/calendar/assets/filters.js" defer></script>
+    <script src="/calendar/assets/tagwords.js" defer></script>
+    <script src="/calendar/assets/search.js" defer></script>
+    <!-- The shipped search topics, after search.js (all of topics/, in name
+         order). Switch one off with the site setting search.topics; a
+         site's own topics load from site-topics/ by that setting. See
+         docs/search-topics.md. -->
+    <script src="/calendar/assets/topics/civic-meetings.js" defer></script>
+    <script src="/calendar/assets/topics/school-calendar.js" defer></script>
+    <script src="/calendar/assets/topics/school-sports.js" defer></script>
     <script src="/calendar/assets/calendar.js" defer></script>
   </head>
   <body>
@@ -24,7 +37,27 @@
         ><small data-site="tagline">Local events. Familiar faces.</small></a
       >
       <nav aria-label="Site" id="site-nav" hidden></nav>
-      <button class="account quiet" id="account">Your account ↗</button>
+      <div class="masthead-actions">
+        <button
+          type="button"
+          class="quiet alerts-btn"
+          id="alerts-btn"
+          hidden
+          title="Event alerts & Thursday weekend digest"
+        >
+          Alerts
+        </button>
+        <button
+          type="button"
+          class="theme-toggle quiet"
+          id="theme-toggle"
+          aria-pressed="false"
+          title="Switch light and dark theme"
+        >
+          Dark
+        </button>
+        <button class="account quiet" id="account">Your account ↗</button>
+      </div>
     </header>
     <main id="calendar-main">
       <p id="preview-notice" class="preview-notice" hidden>
@@ -55,19 +88,75 @@
       <section class="finder" aria-labelledby="find-title">
         <div class="searchline">
           <h2 id="find-title">Find something to do</h2>
-          <label class="search"
-            ><svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="10" cy="10" r="6" />
-              <path d="m15 15 5 5" /></svg
-            ><input
-              id="search"
-              autocomplete="off"
-              aria-controls="events"
-              type="search"
-              placeholder="Try “chess”, “hike”, or an organization"
-              aria-label="Search events"
-          /></label>
+          <!-- The search and the town switch. On phones this bar stays at
+               the top of the screen once scrolled past (finder-slot keeps
+               its place). -->
+          <div class="finder-slot" id="finder-slot">
+            <div class="finder-bar" id="finder-bar">
+              <label class="search"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10" cy="10" r="6" />
+                  <path d="m15 15 5 5" /></svg
+                ><input
+                  id="search"
+                  autocomplete="off"
+                  aria-controls="events"
+                  aria-describedby="search-status"
+                  type="search"
+                  maxlength="160"
+                  enterkeyhint="search"
+                  placeholder="Ask: “free things to do Saturday morning”"
+                  aria-label="Search events. Ask in plain words."
+              /></label>
+              <!-- This town only, or with the nearby towns; counts are
+                   text. Shown when some events are in nearby towns. -->
+              <div
+                id="town-switch"
+                class="town-switch"
+                role="group"
+                aria-label="Towns"
+                hidden
+              >
+                <button type="button" id="town-home" aria-pressed="true"
+                  ><span class="chip-label" id="town-home-label"
+                    >This town only</span
+                  >
+                  <span class="chip-count">0</span
+                  ><span class="sr-only"> events</span></button
+                ><button type="button" id="town-nearby" aria-pressed="false"
+                  ><span class="chip-label">+ Nearby towns</span>
+                  <span class="chip-count">0</span
+                  ><span class="sr-only"> events</span></button
+                >
+              </div>
+            </div>
+          </div>
         </div>
+        <p id="town-hint" class="town-hint" hidden>
+          <button type="button" class="text-button" id="town-hint-button"></button>
+        </p>
+        <!-- Under the box: how the question was read (removable parts), or
+             a few questions to try when the box is empty; the first line's
+             height is reserved. A second line, only when needed, offers the
+             other reading of a date and the words as typed. Screen readers
+             hear one short sentence after typing pauses. -->
+        <div class="search-help">
+          <div
+            id="search-reading"
+            class="search-reading"
+            role="group"
+            aria-label="How the question was read"
+            tabindex="-1"
+          ></div>
+          <div
+            id="search-suggest"
+            class="search-suggest"
+            role="group"
+            aria-label="Questions to try"
+          ></div>
+        </div>
+        <p id="search-extra" class="search-extra" hidden></p>
+        <p id="search-status" class="sr-only" aria-live="polite" aria-atomic="true"></p>
         <div class="quick" role="group" aria-label="Quick filters">
           <button data-range="today" aria-pressed="false">Today</button
           ><button data-range="weekend" aria-pressed="false">
@@ -85,8 +174,37 @@
             aria-expanded="false"
             aria-controls="filters"
           >
-            More filters
+            Filters
           </button>
+        </div>
+        <!-- One chip per category with events, its count and its mark;
+             the site's categories (docs/configuration.md, categories). -->
+        <div
+          id="category-filter"
+          class="facet"
+          role="group"
+          aria-labelledby="category-title"
+          hidden
+        >
+          <span id="category-title" class="facet-title">Categories</span
+          ><span id="category-chips" class="chips"></span
+          ><span class="facet-actions"
+            ><button
+              type="button"
+              class="text-button"
+              id="categories-all"
+              aria-label="All categories"
+            >
+              All</button
+            ><button
+              type="button"
+              class="text-button"
+              id="categories-none"
+              aria-label="None of the categories"
+            >
+              None
+            </button></span
+          >
         </div>
       </section>
       <nav class="mobile-nav" aria-label="Calendar sections">
@@ -101,11 +219,8 @@
               Reset
             </button>
           </div>
+          <!-- The same switch as the school-dates category chip. -->
           <label class="toggle"
-            ><input type="checkbox" id="nearby" /><span
-              >Include nearby towns</span
-            ></label
-          ><label class="toggle"
             ><input type="checkbox" id="school-layer" /><span
               >Include school-day notices</span
             ></label
@@ -121,24 +236,51 @@
                   type="number"
                   min="0"
                   max="120"
-                  placeholder="Any" /></label
-              ><label
-                >Category<select id="category">
-                  <option value="">All events</option>
-                  <option value="events">Community</option>
-                  <option value="government">Civic meetings</option>
-                  <option value="schools">School dates</option>
-                </select></label
-              >
+                  placeholder="Any"
+              /></label>
             </div>
             <p class="hint" id="age-note" hidden>
               Age filters use stated ages. Grade-based and unspecified groups
               may have other suitable events.
             </p>
-            <label for="source">Organization</label
-            ><select id="source">
-              <option value="">All organizations</option>
-            </select>
+          </div>
+          <!-- One chip per organization, biggest first. -->
+          <div
+            id="source-filter"
+            class="facet facet-rail"
+            role="group"
+            aria-labelledby="source-title"
+            hidden
+          >
+            <div class="facet-head">
+              <span id="source-title" class="facet-title">Organizations</span
+              ><span class="facet-actions"
+                ><button
+                  type="button"
+                  class="text-button"
+                  id="sources-all"
+                  aria-label="All organizations"
+                >
+                  All</button
+                ><button
+                  type="button"
+                  class="text-button"
+                  id="sources-none"
+                  aria-label="None of the organizations"
+                >
+                  None
+                </button></span
+              >
+            </div>
+            <div id="source-chips" class="chips"></div>
+            <button
+              type="button"
+              class="text-button"
+              id="sources-more"
+              aria-expanded="false"
+              aria-controls="source-chips"
+              hidden
+            ></button>
           </div>
           <div class="rail-links">
             <button data-view="agenda" class="rail-link active">
@@ -234,7 +376,11 @@
         ><button id="footer-add" class="text-button">Add an event</button>
       </div>
     </footer>
-    <button id="floating-add" class="primary floating">＋ Add event</button>
+    <button id="floating-add" class="primary floating">+ Add event</button>
+    <!-- Phones: back to today, when scrolled away from it. -->
+    <button id="today-float" class="today-float" type="button" hidden>
+      Today
+    </button>
     <div
       id="toast"
       role="status"
@@ -277,7 +423,7 @@
             <span class="option-icon">↑</span><strong>Upload a flyer</strong
             ><small>Use a photo or screenshot.</small></button
           ><button id="manual">
-            <span class="option-icon">＋</span><strong>Type the details</strong
+            <span class="option-icon">+</span><strong>Type the details</strong
             ><small>Start with a blank event.</small>
           </button>
         </div>
@@ -453,7 +599,14 @@
                     <option value="outdoors">Outdoors</option>
                     <option value="online">Online</option>
                     <option value="mixed">Indoor & outdoor</option>
+                    <option value="hybrid">In person and online</option>
                   </select></label
+                ><label
+                  >Online link<input
+                    name="online_url"
+                    type="url"
+                    placeholder="https:// link to join, if online"
+                /></label
                 ><label
                   >Category<select name="category">
                     <option value="events">Community event</option>

@@ -189,12 +189,21 @@ Serve it from your web server or your application.
 | Address | Serve |
 |---|---|
 | `/calendar` | `web/calendar/index.html` |
-| `/calendar/assets/*` | the files in `web/calendar/` |
+| `/calendar/assets/*` | the files in `web/calendar/`, with its `topics/` and `site-topics/` folders (the [search topics](search-topics.md)) |
 | `/fonts/*` | the files in `web/fonts/` |
 | `/public/calendar/*` | your application (which calls `calendar.handle`) |
 
 `deploy/nginx.conf.example` has the nginx lines. Give
 `/public/calendar/extract` an 8 MB body limit and a 140-second timeout.
+
+To link to a filtered calendar from your own pages (school sports only,
+one organization, this weekend with the nearby towns), put the filters in
+the address: `/calendar?category=sports`. The parameters are in
+[the API reference](api.md#links-to-the-calendar-page), with the names
+the page owns. Any other parameter of yours stays in the address byte for
+byte, where you put it. The page sets colours for the
+site's categories with a constructed style sheet (`document.adoptedStyleSheets`),
+which a content security policy of `style-src 'self'` allows.
 
 ### Telling the page who is signed in
 

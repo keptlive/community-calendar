@@ -1,6 +1,7 @@
 """Events that are written down by hand rather than read from a site."""
 from datetime import datetime, timedelta
 
+from eventmodel import SERIES_MARK
 from registry import adapter
 
 
@@ -24,10 +25,12 @@ def static_weekly(ctx):
     day = low + timedelta(days=(int(src["weekday"]) - low.weekday()) % 7)
     events = []
     while day <= high:
-        events.append(ctx.event(
+        event = ctx.event(
             src["event_title"], date=day.strftime("%Y-%m-%d"),
             time=src.get("time", ""), end_time=src.get("end_time", ""),
-            description=src.get("description", ""), url=src.get("url", "")))
+            description=src.get("description", ""), url=src.get("url", ""))
+        event[SERIES_MARK] = True  # one week must not take over another's id
+        events.append(event)
         day += timedelta(days=7)
     ctx.log(f"{len(events)} weekly occurrences until {src['until']}")
     return events

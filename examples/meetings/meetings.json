@@ -1,0 +1,6 @@
+[
+  {"event_id": 9101, "meeting_id": null, "title": "Riverton Village Board Regular Meeting", "date": "2026-12-07", "time": "19:30", "agenda_published": true},
+  {"event_id": 9102, "meeting_id": 455, "title": "Planning Board Meeting", "date": "2026-12-03", "time": "19:00", "agenda_published": true},
+  {"event_id": 9103, "meeting_id": null, "title": "Zoning Board of Appeals", "date": "2026-12-10", "time": "19:30", "agenda_published": false},
+  {"event_id": 9104, "meeting_id": 461, "title": "Conservation Council Meeting - CANCELED", "date": "2026-12-15", "time": "19:00", "agenda_published": true}
+]

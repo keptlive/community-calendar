@@ -28,13 +28,15 @@ SOON = datetime.now(TZ) + timedelta(days=10)
 DAY = SOON.strftime("%Y-%m-%d")
 STAMP = SOON.strftime("%Y%m%d")
 PRETTY = SOON.strftime("%B %-d, %Y")
+EVENING = SOON.replace(hour=19, minute=0, second=0, microsecond=0)
+OFFSET = EVENING.strftime("%z")[:3] + ":" + EVENING.strftime("%z")[3:]  # Chicago's UTC offset that evening
 
 ICS = f"""BEGIN:VCALENDAR\r
 BEGIN:VEVENT\r
 SUMMARY:Bird Walk\\, with coffee\r
 DTSTART;TZID=America/Chicago:{STAMP}T083000\r
 DTEND;TZID=America/Chicago:{STAMP}T100000\r
-LOCATION:Cedar Falls Nature Center\\n 9 Trail Rd\r
+LOCATION:Pine Hollow Nature Center\\n 9 Trail Rd\r
 URL:https://nature.example/bird-walk\r
 END:VEVENT\r
 BEGIN:VEVENT\r
@@ -67,14 +69,15 @@ END:VCALENDAR
 """
 
 FAR = (SOON + timedelta(days=83))
-EVENING_UTC = (SOON + timedelta(days=1)).strftime("%Y%m%d")  # 7 pm Chicago is 01:00 UTC the next day
+# 7 pm in Chicago, written in UTC (the next day, 00:00 or 01:00 by the season).
+EVENING_UTC = EVENING.astimezone(ZoneInfo("UTC"))
 RECURRING_UTC = f"""BEGIN:VCALENDAR
 BEGIN:VEVENT
 UID:jam-1
 SUMMARY:Jam Session
 DTSTART;TZID=America/Chicago:{(SOON - timedelta(days=14)).strftime("%Y%m%d")}T190000
 RRULE:FREQ=WEEKLY
-EXDATE:{EVENING_UTC}T010000Z
+EXDATE:{EVENING_UTC:%Y%m%dT%H%M%S}Z
 END:VEVENT
 BEGIN:VEVENT
 UID:jam-1
@@ -130,7 +133,7 @@ LIBRARY = f"""<html><body>
 </body></html>"""
 
 FOREIGN = {"data": {"items": [
-    {"headline": "Jazz Night", "when": {"begin": f"{DAY}T19:00:00-06:00", "finish": f"{DAY}T21:00:00-06:00"},
+    {"headline": "Jazz Night", "when": {"begin": f"{DAY}T19:00:00{OFFSET}", "finish": f"{DAY}T21:00:00{OFFSET}"},
      "place": {"name": "Riverfront Hall", "address": {"streetAddress": "1 Dock St"}}, "price": 0, "id": 41},
     {"headline": "", "when": {"begin": DAY}},  # no title: ignored
 ]}}
@@ -287,7 +290,7 @@ class CollectorTest(unittest.TestCase):
         events = {e["title"]: e for e in result["events"]}
         walk = events["Bird Walk, with coffee"]
         self.assertEqual((walk["date"], walk["time"], walk["end_time"]), (DAY, "8:30 AM", "10:00 AM"))
-        self.assertEqual(walk["location"], "Cedar Falls Nature Center, 9 Trail Rd")
+        self.assertEqual(walk["location"], "Pine Hollow Nature Center, 9 Trail Rd")
         self.assertEqual(walk["url"], "https://nature.example/bird-walk")
         # 01:00 UTC is the evening before in Chicago, and it was canceled by the organizer.
         talk = events["Night Sky Talk"]
@@ -479,6 +482,17 @@ class CollectorTest(unittest.TestCase):
             [sys.executable, str(COLLECTORS / "collect.py"), "--sources", str(self.dir / "sources.json"),
              "--data", str(self.dir / "data"), *flags], capture_output=True, text=True, env=env, timeout=120)
 
+    @staticmethod
+    def age_attempts(data, hours):
+        """Move every saved attempt back, as if that much time had passed."""
+        file = data / "pipeline-sources.json"
+        statuses = json.loads(file.read_text())
+        for status in statuses.values():
+            if isinstance(status, dict) and status.get("attempted_at"):
+                when = datetime.fromisoformat(status["attempted_at"].replace("Z", "+00:00"))
+                status["attempted_at"] = (when - timedelta(hours=hours)).isoformat()
+        file.write_text(json.dumps(statuses))
+
     def test_full_run_keeps_last_good_and_respects_holds(self):
         plugins = self.dir / "plugins"
         plugins.mkdir()
@@ -491,7 +505,9 @@ class CollectorTest(unittest.TestCase):
         (self.dir / "sources.json").write_text(json.dumps({
             "_comment": "ignored",
             "flaky": self.source(name="Flaky Feed", type="ics", feed=self.base + "/flaky"),
-            "denied": self.source(name="Denied", type="ics", feed=self.base + "/denied"),
+            # On another site than the others ("localhost"): a refusal makes
+            # every source of the refusing site wait.
+            "denied": self.source(name="Denied", type="ics", feed=self.base.replace("127.0.0.1", "localhost") + "/denied"),
             "club": self.source(name="Garden Club", type="manual"),
             "plugin": self.source(name="Plugin", type="hello", enrich=True)}))
         Path(FLAKY_OK).write_text("")
@@ -511,7 +527,10 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(oct((data / "collector.lock").stat().st_mode & 0o777), "0o600")
         self.assertIn("plugin not loaded", first.stderr)
 
-        # The feed breaks: its events stay, the last good check time stays.
+        # Seven hours later (the saved attempts are moved back; a source is
+        # read when its interval since the last attempt has passed) the
+        # feed breaks: its events stay, the last good check time stays.
+        self.age_attempts(data, hours=7)
         os.remove(FLAKY_OK)
         denied_before = sum(1 for s in Site.seen if s == "/denied")
         second = self.collect()

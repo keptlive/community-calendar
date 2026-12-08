@@ -25,7 +25,7 @@ view its source.
 |---|---|
 | A "Subscribe" or "iCal" link, or `?ical=1` works | Use type `ics` or `ics_recurring`. |
 | A Google Calendar embed | Use `ics_recurring` with the calendar's public `.ics` address. |
-| `lc-event`, `fsCalendarDate`, `em-item-title`, `data-mec-cell`, `/wp-json/tribe/` | A built-in type already reads it. See [Data sources](data-sources.md). |
+| `lc-event`, `fsCalendarDate`, `em-item-title`, `data-mec-cell`, `/wp-json/tribe/`, `digitalsports.com` | A built-in type already reads it. See [Data sources](data-sources.md). |
 | One odd page you do not want to maintain code for | Use type `firecrawl`. |
 | You already have a script that scrapes it | Use type `command` and keep your script. |
 
@@ -52,7 +52,9 @@ That is the whole contract:
 
 1. `@adapter("name")` registers the function. `name` is what a source puts
    in `"type"`. `requires` lists settings a source must have; `--check`
-   reports a missing one.
+   reports a missing one. Use a name of your own: a plugin that registers a
+   built-in type's name (`ics`, `finalsite`, ...) replaces that type for
+   every source.
 2. The function receives `ctx`, the context for one source.
 3. It returns a list of events built with `ctx.event(...)`.
 
@@ -182,7 +184,8 @@ What to notice:
   the site answered.
 - `clean()` turns a scrap of HTML into plain text.
 - `ctx.event()` fills in the source's name, category, locality and default
-  place. You pass what the page says.
+  place, and any [`defaults`](data-sources.md#defaults) the source states.
+  You pass what the page says.
 - `ctx.today()` is today in the site's time zone, not the server's.
 - Relative links are made absolute with `urljoin`.
 
@@ -265,11 +268,14 @@ no. Let that error through.
 | `date` | `YYYY-MM-DD`. Use `ctx.parse_date` for anything else. |
 | `time`, `end_time` | `7:00 PM`, `7pm`, `19:00`, or `All Day`. A range like `7-9 pm` in `time` is split for you. Leave empty when the page gives none. |
 | `location` | Text. Empty uses the source's `location_default`. |
-| `description` | Text, cut at 500 characters. |
+| `description` | Text, or a scrap of HTML. Kept as plain text: tags removed, spacing tidied, up to 2,000 characters; a longer one is cut between words and ends with "…". |
 | `url` | The event's own page if it has one, otherwise the listing page. |
 | `audience` | Text such as `Kids` or `Adults`. |
 | `tags` | A list of words. |
 | more | Any optional field from [Event fields](event-schema.md): `cost="Free"`, `registration="required"`, `age_min=6`, `status="canceled"`, `end_date=...`. |
+
+The source's `defaults` fill only what you leave empty, so pass a value
+only when the page states it.
 
 **`ctx.from_record(record, mapping=None)`** builds an event from a dict that
 uses someone else's field names (a JSON API, JSON-LD). It understands the
@@ -334,8 +340,9 @@ for link in sorted({e["url"] for e in events})[:40]:
 ```
 
 Often you do not need this at all: add `"enrich": true` to the source and
-the server reads event pages for you, a few per pass, when they carry
-schema.org `Event` data.
+the server reads event pages for you, a few per pass, gently. It takes the
+details from schema.org `Event` data, and from any other page at least a
+description ([Descriptions and tags](descriptions.md)).
 
 ### A JSON API behind the page
 
@@ -396,6 +403,9 @@ parser stays the same.
 
 Read them from `ctx.src` with a default, and say what they mean in the
 function's docstring. `--list` prints the first line of that docstring.
+Do not reuse the name of a
+[setting every source can have](data-sources.md#settings-every-source-can-have),
+such as `defaults`: the collector reads those itself.
 
 ```python
 limit = int(ctx.src.get("max_pages", 5))
@@ -495,8 +505,9 @@ deployment, in `collectors/plugins/`.
 To contribute one:
 
 1. Move the function into the right file under `collectors/adapters/`
-   (`platforms.py` for hosted calendar products, `wordpress.py` for
-   WordPress plugins, `feeds.py` for standard formats).
+   (`platforms.py` for hosted calendar products, `school_calendar.py` and
+   `school_sports.py` for school district calendars and athletics sites,
+   `wordpress.py` for WordPress plugins, `feeds.py` for standard formats).
 2. Name the type after the platform, not the town.
 3. Add a small fixture and a test to `collectors/tests/test_collect.py`.
    Write the fixture by hand in the platform's markup, with made-up events.

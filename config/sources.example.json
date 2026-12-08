@@ -8,7 +8,8 @@
     "category": "events",
     "locality": "local",
     "location_default": "Riverton Public Library, 12 Mill Street",
-    "enrich": true
+    "_enrich": "Read each event's own page for its description and details: at most 5 requests to the site in any 15 minutes and 100 a day, 10 seconds apart, each page again after 7 days. \"enrich\": true means the same. See docs/descriptions.md.",
+    "enrich": { "pages": 5, "pause": 10, "per_day": 100, "reread_days": 7 }
   },
   "schools": {
     "name": "Riverton School District",
@@ -19,6 +20,18 @@
     "location_default": "Riverton School District",
     "skip_title_re": "^[A-F] Day$"
   },
+  "school_sports": {
+    "_note": "Games and meets from the school's DigitalSports athletics site. entity_id is read from the schedule page when left out.",
+    "name": "Riverton High School Athletics",
+    "type": "digitalsports",
+    "site": "https://riverton.digitalsports.example/",
+    "team_name": "Riverton Rams",
+    "home_place": "Riverton High School, 40 School Street",
+    "places": ["Riverton High School - Lower Field"],
+    "months": 3,
+    "category": "sports",
+    "locality": "local"
+  },
   "town_hall": {
     "name": "Town of Riverton",
     "type": "civicplus",
@@ -28,12 +41,12 @@
     "location_default": "Riverton Town Hall, 1 Main Street"
   },
   "nature_center": {
-    "name": "Cedar Falls Nature Center",
+    "name": "Maple Hollow Nature Center",
     "type": "ics",
     "feed": "https://www.cedarfallsnature.example/events/?ical=1",
     "category": "events",
     "locality": "nearby",
-    "location_default": "Cedar Falls Nature Center"
+    "location_default": "Maple Hollow Nature Center"
   },
   "brewery": {
     "name": "Mill Street Brewing",
@@ -95,14 +108,21 @@
     "location_default": "Depot Theater, 5 Station Road"
   },
   "senior_center": {
-    "_note": "Your own scraper: any program that prints events as JSON.",
+    "_note": "Your own scraper: any program that prints events as JSON. The defaults fill what an event does not state itself.",
     "name": "Riverton Senior Center",
     "type": "command",
     "command": ["python3", "../examples/scraper-command/scrape.py"],
     "url": "https://www.rivertonseniors.example/programs",
     "category": "events",
     "locality": "local",
-    "location_default": "Riverton Senior Center"
+    "location_default": "Riverton Senior Center",
+    "defaults": {
+      "audience": "Older adults",
+      "cost": "Free",
+      "tags": ["seniors"],
+      "setting": "indoors",
+      "registration": "drop-in"
+    }
   },
   "partner_feed": {
     "_note": "A JSON document from a URL (or use \"path\" for a file another tool writes).",

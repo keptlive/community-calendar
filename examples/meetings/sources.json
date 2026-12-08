@@ -1,0 +1,21 @@
+{
+  "riverton-meetings": {
+    "name": "Riverton Village Meetings",
+    "type": "meetings",
+    "path": "meetings.json",
+    "page_url": "/meeting/{meeting_id}",
+    "fallback_url": "/meetings",
+    "default_location": "Riverton Village Hall, 1 Main Street",
+    "locality": "local"
+  },
+  "lakeside-meetings": {
+    "name": "Town of Lakeside Meetings",
+    "type": "meetings",
+    "url": "https://agendas.example/lakeside/meetings.json",
+    "events_path": "data.meetings",
+    "fields": {"id": "meetingKey", "body": "committeeName", "date": "meetingDate", "start": "meetingTime", "agenda_published": "agendaReady", "packet": "documents.packet"},
+    "page_url": "https://agendas.example/lakeside/meeting/{id}",
+    "default_location": "Lakeside Town Hall",
+    "locality": "nearby"
+  }
+}

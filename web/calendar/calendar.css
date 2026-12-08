@@ -362,6 +362,83 @@ main {
   border-color: var(--green);
   color: white;
 }
+/* The line under the search box: how a question was read, or questions to
+   try. One row that scrolls sideways, so its height never changes. */
+.search-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  margin-top: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+/* The other reading of a date and spelling corrections: their own line,
+   wrapping on a phone. */
+.search-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.search-extra[hidden] {
+  display: none;
+}
+.search-tier {
+  margin: 26px 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.search-reading,
+.search-suggest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.search-suggest[hidden] {
+  display: none;
+}
+.reading-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  margin-right: 2px;
+}
+.reading-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--sage);
+  font-size: 12px;
+}
+.reading-chip span {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+.reading-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-suggest button {
+  border-radius: 22px;
+  padding: 4px 12px;
+  font-size: 12px;
+  background: transparent;
+}
 .divider {
   height: 21px;
   width: 1px;
@@ -596,10 +673,11 @@ aside#filters {
 }
 .event-row.school {
   background: #f0f1e9;
-  border-left: 3px solid #8a987d;
 }
-.event-row.civic {
-  border-left: 3px solid #af8960;
+/* Each category's colour (--cat, from the site's categories) marks its
+   events: a stripe on the reading side, and its mark beside its name. */
+.event-row[data-cat] {
+  border-inline-start: 4px solid var(--cat, var(--line));
 }
 .event-body {
   flex: 1;
@@ -640,6 +718,35 @@ aside#filters {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.event-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: -2px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.event-span {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.more-dates {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.more-dates summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+  padding: 6px 0;
+}
+.more-dates ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .tag {
   font-size: 9px;
@@ -816,7 +923,7 @@ aside#filters {
 .floating {
   position: fixed;
   bottom: 22px;
-  right: 25px;
+  inset-inline-end: 25px;
   box-shadow: 0 5px 25px #193e2d26;
   z-index: 9;
 }
@@ -1414,7 +1521,7 @@ dialog .eyebrow {
   }
   .floating {
     bottom: 17px;
-    right: 17px;
+    inset-inline-end: 17px;
     padding: 12px 15px !important;
     font-size: 12px;
   }
@@ -1643,4 +1750,247 @@ dialog .eyebrow {
   font-size: 11px;
   padding: 10px 0 0;
   color: var(--muted);
+}
+
+/* Closest in meaning (docs/meaning.md): last, apart from the answers, and
+   quieter than them. */
+.closest {
+  margin-top: 30px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.closest-title {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.closest-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.closest .event-row {
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+/* Filters that travel in the address: category and organization chips,
+   the town switch and its hint, the phone bar and its Today button.
+   Each category has a colour (--cat) and a shape, so colour is never the
+   only sign; the site's own colours come from its settings (calendar.js
+   adds them as [data-cat] rules). These are the shipped categories'. */
+[data-cat="events"] {
+  --cat: #2f6f8f;
+}
+[data-cat="schools"] {
+  --cat: #66784f;
+}
+[data-cat="sports"] {
+  --cat: #b4541c;
+}
+[data-cat="government"] {
+  --cat: #7b4f9e;
+}
+@media (prefers-contrast: more) {
+  [data-cat="events"] {
+    --cat: #164a63;
+  }
+  [data-cat="schools"] {
+    --cat: #3e4f27;
+  }
+  [data-cat="sports"] {
+    --cat: #7a3209;
+  }
+  [data-cat="government"] {
+    --cat: #4f2a6b;
+  }
+}
+.cat-mark {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background: var(--cat, var(--green));
+  border-radius: 50%;
+}
+.cat-mark[data-shape="square"] {
+  border-radius: 1px;
+}
+.cat-mark[data-shape="triangle"] {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.cat-mark[data-shape="diamond"] {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.cat-mark[data-shape="plus"] {
+  border-radius: 0;
+  clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%);
+}
+.cat-mark[data-shape="down"] {
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.cat-mark[data-shape="bar"] {
+  border-radius: 0;
+  clip-path: polygon(0 30%, 100% 30%, 100% 70%, 0 70%);
+}
+.cat-mark[data-shape="star"] {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 63% 35%, 100% 38%, 71% 61%, 81% 100%, 50% 78%, 19% 100%, 29% 61%, 0 38%, 37% 35%);
+}
+.event-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.month-event {
+  border-inline-start: 3px solid var(--cat, var(--line));
+}
+.month-event .cat-mark {
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 4px;
+  vertical-align: 1px;
+}
+.month-marks {
+  display: none;
+}
+.finder-slot {
+  flex: 1;
+  min-width: 0;
+}
+.finder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.finder-bar .search {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.town-switch {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 2px;
+  background: var(--paper);
+}
+.town-switch button {
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  padding: 6px 13px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.town-switch button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+.chip-count {
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.town-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.town-hint .text-button {
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.facet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+}
+.facet-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-inline-end: 4px;
+}
+.chips {
+  display: contents;
+}
+.facet-actions {
+  display: inline-flex;
+  gap: 2px;
+}
+.facet-actions .text-button {
+  padding: 4px 8px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--white);
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--ink);
+  max-width: 100%;
+}
+.chip .chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat-chip[aria-pressed="true"] {
+  border-color: var(--cat, var(--green));
+  box-shadow: inset 0 0 0 1px var(--cat, var(--green));
+}
+/* Hidden: crossed out, dashed and quieter, so the state never rests on
+   colour alone (and aria-pressed says it). */
+.chip[aria-pressed="false"] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+.chip[aria-pressed="false"] .chip-label {
+  text-decoration: line-through;
+}
+.chip[aria-pressed="false"] .cat-mark {
+  opacity: 0.45;
+}
+.facet-rail {
+  padding: 16px 0 20px;
+  border-bottom: 1px solid var(--line);
+  margin-top: 0;
+}
+.facet-rail .facet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.facet-rail .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+.facet-rail .chip {
+  font-size: 11px;
+  padding: 4px 10px;
+}
+.today-float {
+  display: none;
+}
+.detail-cat .cat-mark {
+  margin-inline-end: 7px;
+  vertical-align: 0;
 }

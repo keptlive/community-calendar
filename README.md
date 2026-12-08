@@ -10,7 +10,6 @@ use the built-in parsers, point it at [Firecrawl](https://www.firecrawl.dev/)
 or any scraper you already have, or write a parser for a site in about
 thirty lines.
 
-- **Example deployment:** [croton.forum/calendar](https://croton.forum/calendar)
 - **Works well with:** [Community Notify](https://github.com/keptlive/community-notify)
   for sign-in by email, email alerts and notifications on phones, and
   [Community Forum](https://github.com/keptlive/community-forum), whose
@@ -19,10 +18,29 @@ thirty lines.
 
 ## What visitors get
 
-- List and month views, search, and filters that combine: free, kids, adults,
-  an exact age, indoors, no registration needed, nearby towns, school dates.
+- **Example deployment:** [croton.forum](https://croton.forum)
+- **Search that reads questions.** "Free things to do Saturday morning",
+  "storytime for my 3 year old next Tuesday", "anything tonight": the
+  search box reads dates, times of day, holidays, who it is for, price and
+  setting, and shows how it read the question as parts you can remove. It
+  forgives typing slips and never counts an unknown price as free.
+  It knows the school calendar ("is there school tomorrow", "when is
+  winter break", "half days"), school sports ("girls basketball", "next
+  home game") and the meetings of the town's boards ("next planning board
+  meeting", "zba agenda", "is there a village meeting tonight").
+  The same search is an API for other sites ([Search](docs/search.md)).
+  Optionally, when nothing matches, the few events closest in meaning are
+  shown apart, never as answers, from an embedding model on your own
+  machine ([Closest in meaning](docs/meaning.md)).
+- List and month views, and filters that combine with a question: free,
+  kids, adults, an exact age, indoors, no registration needed, this town
+  or the nearby towns too, and a chip with its count for each category
+  (community, school dates, school sports, civic meetings, or the site's
+  own, each with its colour and mark) and each organization. Everything
+  shown travels in the address, so a link opens the same calendar
+  ([Links to the calendar page](docs/api.md#links-to-the-calendar-page)).
 - Add any event to Google Calendar, Apple Calendar or Outlook, or subscribe
-  to a feed of the filters you chose.
+  to a feed of the filters you chose, named for what it holds.
 - A plan you can save without an account and share as a link, with warnings
   when two events overlap or are too close together in different places.
 - Registration deadlines as their own reminders.
@@ -111,6 +129,7 @@ Each organization is one entry in `config/sources.json`:
 | A page that needs JavaScript or blocks simple clients | any parser plus `"fetch": "firecrawl"` |
 | A scraper you already run (Playwright, Scrapy, Apify, a script) | `command` or `json` |
 | A fixed weekly schedule and nothing online | `static_weekly` |
+| A meetings feed from an agenda system or a news site (JSON) | `meetings` ([Civic meetings](docs/meetings.md)) |
 | Something else | [write a parser](docs/writing-a-parser.md) |
 
 The collector is careful by design. A source that fails keeps the events it
@@ -138,18 +157,28 @@ members ──► photo / link / form ──► server/calendar ◄───┘
 | `server/calendar/poster/` | Flyer reader: local OCR, optional local language model |
 | `collectors/` | The collector (Python): parsers, fetchers, plugin loader |
 | `web/calendar/` | The page: plain HTML, CSS and JavaScript, no build step |
+| `web/calendar/search.js` | Question reading and ranking, shared by the page and the server |
+| `web/calendar/topics/` | Search topics: the school calendar, school sports and civic meetings ([Search topics](docs/search-topics.md)) |
+| `web/calendar/site-topics/` | A site's own search topics, named in the setting `search.topics` (not in git) |
+| `server/calendar/meaning.js` | Optional: closest in meaning, from the site's own embedder ([Closest in meaning](docs/meaning.md)) |
+| `tools/embedder/` | A reference embedder for it, with its own Python requirements (not part of the calendar) |
 | `integrations/` | Adapter for a host application with its own members |
 | `test/notify.test.cjs` | The calendar and Community Notify together (runs when that module is present) |
 | `config/` | Example site and source settings |
 | `deploy/` | systemd and nginx examples |
-| `examples/` | A sample scraper for `command`, a sample parser plugin |
+| `examples/` | A sample scraper for `command`, a sample parser plugin, a sample search topic, a sample meetings feed |
 | `test/`, `collectors/tests/` | `npm test`, `npm run test:collectors` |
 
 ## Documentation
 
 - [Data sources](docs/data-sources.md): every source type and option, Firecrawl, your own scrapers
 - [Writing a parser](docs/writing-a-parser.md): step by step, with a worked example
+- [Search](docs/search.md): what people can ask, the house rules for dates, ranking, settings
+- [Search topics](docs/search-topics.md): the school calendar, school sports and civic meetings as topics, switching one off, writing your own
+- [Civic meetings](docs/meetings.md): the meetings feed, "no agenda, no event", meeting links, how search reads meeting questions
+- [Closest in meaning](docs/meaning.md): optional; when nothing matches a question, the events nearest in meaning, shown apart, from an embedder on your own machine
 - [Event fields](docs/event-schema.md): what an event can carry
+- [Descriptions and tags](docs/descriptions.md): where descriptions come from, reading event pages, facts and topics read from the text
 - [Configuration](docs/configuration.md): site settings and environment variables
 - [Deployment](docs/deployment.md): a real server, backups, updates
 - [Host integration](docs/host-integration.md): accounts and notifications from your own site
@@ -164,6 +193,9 @@ members ──► photo / link / form ──► server/calendar ◄───┘
   logged.
 - The photo reader's language model, if you enable it, must listen on the
   same machine. The code refuses any other address.
+- Closest in meaning, if you switch it on, sends a visitor's question only
+  to the embedder you name, which should be on the same machine or your
+  own. The question is not logged.
 - No analytics, no third-party scripts, no external fonts.
 - `data/` is private. Keep it out of the web root and in your backups.
 
@@ -172,6 +204,7 @@ members ──► photo / link / form ──► server/calendar ◄───┘
 ```sh
 npm test                    # server, page logic, flyer reader
 npm run test:collectors     # parsers and the collector (needs Python 3.10+)
+python3 -m unittest discover -s tools/embedder   # the reference embedder, no model needed
 ```
 
 Neither touches the network.

@@ -35,12 +35,12 @@ source (lowercase letters, digits, `_`, `-`). Start from
     "location_default": "Riverton Public Library, 12 Mill Street"
   },
   "nature_center": {
-    "name": "Cedar Falls Nature Center",
+    "name": "Maple Hollow Nature Center",
     "type": "ics",
     "feed": "https://www.cedarfallsnature.example/events/?ical=1",
     "category": "events",
     "locality": "nearby",
-    "location_default": "Cedar Falls Nature Center"
+    "location_default": "Maple Hollow Nature Center"
   }
 }
 ```
@@ -63,22 +63,81 @@ python3 collectors/collect.py --check
 |---|---|
 | `name` | **Required.** The organization's name, shown to visitors. |
 | `type` | **Required.** Which parser to use. `python3 collectors/collect.py --list` prints them. |
-| `category` | `events` (default), `schools` or `government`. Decides which filter and view the events appear under. |
+| `category` | `events` (default), `schools`, `sports`, `government`, or a category of the site's own ([Configuration](configuration.md#categories)). Decides which category chip and view the events appear under; a category the site does not have is shown as `events`. (`digitalsports` sources default to `sports`.) |
 | `locality` | `local` for your town, `nearby` for neighbors. Visitors see nearby events only when they ask for them. Leave it out for a regional source and each event is filed by its place, using `home_match` and `nearby_match` in the [site config](configuration.md); an event that matches neither counts as local. |
 | `location_default` | Used when an event states no place. Usually the organization's address. |
 | `url` | The page a visitor should open for this source. Most parsers also read it. |
 | `fetch` | `direct` (default) or `firecrawl`. How pages are fetched. See [Firecrawl](#firecrawl). |
-| `enrich` | `true` when each event has its own page with structured data. The server then reads up to 20 event pages per pass. What the event page states (title, date, time, place, description, ages, cost, registration) replaces what the listing gave, because the event page is the more exact source. Works for LibraryCalendar and for any page with schema.org `Event` data. |
+| `enrich` | `true` (or a pace such as `{"pages": 5, "pause": 10, "per_day": 100, "reread_days": 7}`) when each event has its own page. The server then reads those pages a few at a time, with one pace per site and per family of sites: by default at most 5 requests in any 15 minutes and 100 a day, 10 seconds apart, events within the search window, never-read ones first. What the event page states (title, times, place, description, ages, cost, registration) replaces what the listing gave, but an empty value never wipes the listing's, and a page about another date never moves the listing. Works for LibraryCalendar and any page with schema.org `Event` data; a page without it gives its summary as the description. A refusal (401, 403, 429) pauses page reading on that whole site. See [Descriptions and tags](descriptions.md). |
 | `skip_title_re` | Drop events whose title matches this pattern, e.g. `"private\|staff only"`. |
 | `skip_location_re` | Drop events whose place matches this pattern. |
 | `title_times` | `true` to move a time written in the title ("Board Meeting, 5-7 pm") into the time fields. |
 | `locality_rules` | Set the locality from the place: `[{"location_match": "riverton", "locality": "local"}]`. For regional sources that list some events in your town. |
 | `location_rules` | Set the place from the title: `[{"title_match": "riverfront concert", "location": "Riverfront Park"}]`. For events an organizer runs away from its own address. |
+| `defaults` | Facts that hold for every event from this source, used where an event states none of its own. See [Defaults](#defaults). |
 | `tier` | A number you can use to rank your sources. The calendar does not act on it. |
 
 Patterns are regular expressions and ignore case.
 
+### Defaults
+
+Everything from one source often shares facts the feed never states. A
+senior center's programs are for older adults; a library's are free. Say it
+once, under `defaults`:
+
+```json
+{ "name": "Riverton Senior Center", "type": "command",
+  "command": ["python3", "scrapers/senior_center.py"],
+  "defaults": { "audience": "Older adults", "cost": "Free",
+                "tags": ["seniors"], "setting": "indoors" } }
+```
+
+A default is used only where an event has no value of its own. What the
+organizer's feed states always wins.
+
+| Default | Meaning |
+|---|---|
+| `audience` | Who the events are for: `Older adults`, `Kids`. |
+| `cost` | `Free`, `$5 suggested donation`. |
+| `tags` | A list of words. They are added to each event's own tags, without repeats, up to 12 tags in all. |
+| `ages` | A list of age groups as you would print them: `["Adults 60+"]`. At most 8, of up to 70 characters each. |
+| `setting` | `indoors`, `outdoors`, `online`, `mixed` (indoor and outdoor) or `hybrid` (in person and online). |
+| `registration` | `drop-in`, `required`, `opens-soon`, `waitlist` or `closed`. |
+| `organizer` | Who runs the events. |
+| `accessibility` | Access information, such as "Step-free entrance on Elm Street". |
+| `parking` | Where to park. |
+
+An event that gives `unknown` for `setting` or `registration` counts as
+saying nothing. `audience` and `ages` say the same thing, so neither default
+is used for an event that states either. A default left empty (`""` or
+`[]`) is simply not used. The place, the category and the locality have
+settings of their own: `location_default`, `category` and `locality`.
+
+Each event lists the fields it took from defaults, for example
+`"from_defaults": ["cost", "registration"]` (default tags are added to an
+event's own, and `tags` is listed only for an event that had none).
+The calendar can then still let what the event's own description plainly
+says win: "Tickets are $45. Registration required." is not shown as free
+and drop-in, and topics read from the description are added to default
+tags ([Descriptions and tags](descriptions.md)).
+
+Works with every type, including `json`, `command`, `firecrawl` and your
+own parsers.
+
+A mistake under `defaults` (an unknown name, or a `setting` that is not one
+of the words above) is reported by `--check` and at the start of every run,
+naming the source and the default. That source is not collected until the
+mistake is fixed: it shows as failed, with the reason, and keeps the events
+it had.
+
 ## Built-in types
+
+Every type keeps an event's description, so search can find words in it.
+It is stored as plain text: HTML tags and WordPress shortcodes removed,
+spacing tidied, up to 2,000 characters. A longer one is cut between words
+and ends with "…". Web addresses and emails in angle brackets, as Outlook
+writes them (`<https://…>`), are kept. Which part of each feed or page is
+the description is listed in [Descriptions and tags](descriptions.md).
 
 ### `ics`: an iCalendar feed
 
@@ -87,7 +146,7 @@ Most calendar software can publish one. Look for "Subscribe", "Export",
 Calendar, add `?ical=1` to the events page address.
 
 ```json
-{ "name": "Cedar Falls Nature Center", "type": "ics",
+{ "name": "Maple Hollow Nature Center", "type": "ics",
   "feed": "https://www.cedarfallsnature.example/events/?ical=1" }
 ```
 
@@ -97,8 +156,30 @@ Calendar, add `?ical=1` to the events page address.
 | `date_only_is_all_day` | `true` to show events that have a date but no clock as "All day". By default they show "time not provided". |
 
 Times are converted to your site's time zone. An event the feed marks
-`STATUS:CANCELLED` is shown as canceled. Repeat rules are not expanded; use
-`ics_recurring` for those.
+`STATUS:CANCELLED` is shown as canceled. The description is `DESCRIPTION`,
+or the HTML `X-ALT-DESC` when that is all the event has. Repeat rules and extra dates
+(`RRULE`, `RDATE`) are not expanded; use `ics_recurring` for those.
+
+How long an event lasts:
+
+- The end is `DTEND`, or the start plus `DURATION` (such as `PT1H30M` or
+  `P3D`) when there is no `DTEND`. A length that cannot be read is ignored.
+  Reminders (alarms) inside an event are not part of it.
+- An all-day event of several days is listed with its last day as the end
+  date.
+- A timed event that ends on a later day is listed with that end date and
+  end time: one span from the start to that time on that day.
+- An end more than 31 days after a timed start, or more than 366 days after
+  an all-day start, is a mistake in the feed (a wrong year): the event is
+  listed without an end, and the collector notes it.
+
+Each event links to its own page when the feed gives one: a web address, or
+a path such as `/events/42` (completed with `relative_url_base`, see
+[Configuration](configuration.md)). Anything else, or no link, gives the
+source's `url`.
+
+An event the collector cannot read (a date such as the 45th of a month, or
+the year 9999) is left out and noted; the rest of the feed is kept.
 
 ### `ics_recurring`: a feed with repeating events
 
@@ -120,12 +201,26 @@ The calendar id is in the embed code on the organization's page.
 | Setting | Meaning |
 |---|---|
 | `feed` | **Required.** |
-| `recur_horizon` | How many days ahead to write out repeats. Default 60. Events that do not repeat are kept however far ahead they are. |
-| `url` | Used as each event's link, since these feeds rarely carry one. |
+| `recur_horizon` | How many days ahead to write out repeats. Default 60. Events that do not repeat, and dates added with `RDATE`, are kept however far ahead they are. |
+| `url` | The link for events that have no `URL` of their own in the feed. These feeds rarely carry one. |
 | `removed_as_canceled` | Default `true`: an occurrence the organizer deleted from a series, or marked canceled, is listed as **canceled**. Set `false` to leave such occurrences out instead. |
 
-Honors end dates and single occurrences that were moved. At most 20
+Honors single occurrences that were moved, and extra dates the organizer
+added to a series or to a single event (`RDATE`). An extra date that the
+series already has is listed once. An extra date that is also removed
+(`EXDATE`) is treated like any other removed occurrence. At most 20
 occurrences per series per run.
+
+Ends, links and unreadable events work as for `ics`. A one-off event is
+listed exactly as `ics` lists it. Each occurrence of a series lasts as long
+as the series's first one, so a weekend camp of two days, or a night that
+runs into the next morning, is listed with its end date.
+
+A moved occurrence uses its own link, or else the series's. It also takes
+over the listing it replaces: the copy on the old date does not stay behind,
+and people following that occurrence are told it moved. This holds for an
+occurrence that was moved back, or canceled, too. A listing more than two
+days past is left alone.
 
 Why removed occurrences show as canceled: the calendar never deletes a
 listing because it went missing, so an occurrence that was already listed
@@ -136,7 +231,9 @@ would otherwise stay "scheduled" after the organizer took it out.
 Each item becomes an event on the item's date (`pubDate` in RSS,
 `published` or `updated` in Atom). Only right for feeds that publish one
 item per event, dated the day of the event. Items carry no clock time. For a
-news feed that happens to mention events, use `firecrawl` instead.
+news feed that happens to mention events, use `firecrawl` instead. The
+description is the item's full text (`content:encoded`, or Atom `content`)
+when it is longer than the summary.
 
 | Setting | Meaning |
 |---|---|
@@ -159,7 +256,9 @@ to the same site's `?ical=1` export, which stops after a few dozen events.
 | `venue_id` | Keep one venue only. The number is in the venue page's address or in the API output. |
 | `pages` | How many pages of 50 events to read. Default 1. |
 
-Events the site marks as all-day are listed as all-day.
+Events the site marks as all-day are listed as all-day. The description is
+the event's text, or its excerpt when the text is empty. The cost is the
+plugin's cost field as the organizer wrote it; `0` is listed as `Free`.
 
 How to tell: open `https://<site>/wp-json/tribe/events/v1/events` in a
 browser. JSON with an `events` list means this type will work.
@@ -167,7 +266,9 @@ browser. JSON with an `events` list means this type will work.
 ### `events_manager`: WordPress, Events Manager
 
 Reads list pages built from `em-event em-item` blocks and follows `?pno=2`
-and so on, up to five pages.
+and so on, up to five pages. The short excerpt the list shows
+(`em-item-desc`) is the description, and the price range it shows while
+bookings are open (`em-event-prices`) is the cost.
 
 | Setting | Meaning |
 |---|---|
@@ -177,9 +278,11 @@ How to tell: view the page source and search for `em-item-title`.
 
 ### `mec`: WordPress, Modern Events Calendar
 
-Reads the monthly grid, then each event's own page for its time. If an
-event page or the next month cannot be read, the events found are still
-kept (without a time, or for the current month only).
+Reads the monthly grid, then each event's own page for its time and its
+description (the page's schema.org event, else its `og:description`; a
+text that the pages of differently named events share is the site's, and
+is not used). If an event page or the next month cannot be read, the events
+found are still kept (without a time, or for the current month only).
 
 | Setting | Meaning |
 |---|---|
@@ -204,8 +307,9 @@ page, up to 20 pages.
 |---|---|
 | `url` | **Required.** The address ending in `/events/upcoming`. |
 
-With `"enrich": true` the server also reads each event's page for age
-groups, program types, registration state and registration dates.
+The list carries no description. With `"enrich": true` the server also
+reads each event's page for its description, age groups, program types,
+registration state and registration dates.
 
 How to tell: search the page source for `lc-event`.
 
@@ -218,7 +322,11 @@ How to tell: search the page source for `lc-event`.
 Times written into titles are moved to the time fields. School calendars
 often list rotation days ("A Day", "B Day"); drop them with
 `"skip_title_re": "^[A-F] Day$"`. Use `"category": "schools"` so these show
-under school dates.
+under school dates. Search reads school closings ("No School", "Schools
+Closed", "Winter Break") only from category `schools`: a school calendar
+left at the default `events` gives no closings, and "is there school
+tomorrow" then always answers "No school closing is listed" (see
+[Search](search.md#the-school-calendar)).
 
 How to tell: search the page source for `fsCalendarDate`.
 
@@ -229,6 +337,217 @@ How to tell: search the page source for `fsCalendarDate`.
 | `url` | **Required.** The address containing `calendar.aspx`, with the `CID` of the calendars you want. |
 
 Use `"category": "government"` for board and committee meetings.
+
+### `meetings`: a civic meetings feed
+
+A JSON list of the meetings of a town's boards, councils and commissions,
+from an agenda system or a local news site, read from a file or an address.
+Each meeting becomes an event in category `government` that names its
+board (`meeting_body`) and carries its links by name (meeting page,
+agenda, packet, video, minutes, coverage). By default a meeting is listed
+only once its agenda is published; a canceled or moved meeting is listed
+when its agenda was published or it is listed already. The full format
+and an example are in [Civic meetings](meetings.md).
+
+| Setting | Meaning |
+|---|---|
+| `path` or `url` | **Required.** The feed: a file (relative to `sources.json`) or an address. |
+| `events_path` | Where the list is, when it is nested. |
+| `fields` | The feed's own names for the parts: `{"id": "event_id", "page_id": "meeting_id"}`. |
+| `page_url` | The meeting's page, as a template: `"/meeting/{meeting_id}"`. Not used while a name in it is missing. |
+| `fallback_url` | The link when there is no page yet: `"/meetings"`. |
+| `require_agenda` | Default `true`: no agenda, no event. `true` or `false`, without quotes. |
+| `default_location` | The building, for meetings that name no place. |
+| `default_body` | The board, for meetings whose record and title name none. |
+| `body_names` | The boards to find in longer titles. |
+
+The events are always in category `government`. The event's id comes from
+the feed's own meeting id, for good: a meeting stays the same event when
+its page appears, its title changes or it moves, and no other meeting ever
+takes its id (a feed should carry ids; see [Civic
+meetings](meetings.md#ids-and-runs)). A good read is the whole feed: a
+meeting dated after today that it no longer has is removed, from the
+calendar too; today's and past ones stay. An empty or unreadable feed, or
+one with nothing to list, keeps the listings on hand.
+
+How to tell: you have, or can write, a JSON file of meetings; a news site
+that keeps a page per meeting usually has one.
+
+### `digitalsports`: school sports schedules
+
+Many school districts publish games and meets on a separate athletics site
+run by DigitalSports, at an address like `https://12345.digitalsports.com/`.
+Without a source of this type, school sports do not appear at all.
+
+```json
+{ "name": "Riverton High School Athletics", "type": "digitalsports",
+  "site": "https://riverton.digitalsports.example/",
+  "team_name": "Riverton Rams",
+  "home_place": "Riverton High School, 40 School Street",
+  "places": ["Riverton High School - Lower Field"],
+  "category": "sports", "locality": "local" }
+```
+
+| Setting | Meaning |
+|---|---|
+| `site` | **Required.** The athletics site's address. |
+| `entity_id` | The school's number on that site. Read from the schedule page when left out. |
+| `months` | How many months to read after this one. Default 3, at most 12. One request per calendar month, with a pause between them, from the month of two days ago through this month and the next `months` (on the 1st and 2nd of a month that is last month too, and the far month is still read). Games more than two days old are left out. |
+| `team_name` | Put in front of every title, such as `Riverton Rams`, so visitors can tell your school's teams from others. |
+| `home_place` | The place for a home game whose entry names none, or whose place is left out (see below). It also counts as one of `places`. |
+| `places` | Place names that hold " - " themselves, as the site writes them, such as `["Riverton High School - Lower Field", "Pine Trail - Pine Hollow Academy"]`. Case and punctuation do not matter. Without this, such a place is cut at its first " - ". |
+| `notes` | `true` puts the short note the athletics office types after the place ("Senior Night") into the description, and only there. Left out by default: it is free text and may name a student. |
+| `category` | `sports` by default (the "School sports" chip). |
+| `own_names` | The ways your school is written on the site, such as `["Riverton"]`. Needed only for teams shared with other schools; see below. Whole names only: "Riverton-Lakeside" matches `Riverton`, "Riverton Christian Academy" does not. |
+
+What visitors see. The site writes `Girls (V) Basketball [A]` with
+`4:30PM @ Lakeside High School - Lakeside High School - `. The calendar shows:
+
+- the title `Riverton Rams Girls Varsity Basketball at Lakeside High School (away)`,
+  or `Riverton Rams Boys JV Soccer vs. Pine Hollow Academy (home)`; when no
+  opponent is named, just `(home)` or `(away)`;
+- tags for the sport, `boys`, `girls` or `coed`, the level in words
+  (`varsity`, `junior varsity` and `jv`, `modified`, `freshman`, `unified`),
+  `home` or `away`, and `school sports`, so a search for "jv soccer" finds it;
+- the place from the entry (the venue after the opponent); for a home game
+  with none, `home_place`; for an away game with none, the opponent's name;
+- the start and end time, and a link to the game's page on the site; when
+  the clock written in the entry ("6:00PM") differs from the start time
+  the site gives (a start of 00:00), the written clock wins; TBA gives the
+  date only;
+- the site's own wording in the description, so "(V)" still matches;
+- `scrimmage` beside home or away ("(away, scrimmage)") and the tag
+  `scrimmage` for a title marked `[S]`. `[S]` does not say home or away:
+  "Vs" or "@" in the entry does.
+
+Words at the end of a title that only say the game was moved ("[H] -
+Rescheduled", "(Make-up Game)", "(Postponed from 12/3)", "- Postponed:
+from 12/3") are left out of the title and tags.
+
+The place and the typed note. The site writes `<time> <Vs or @> <opponent> -
+<place> - <note>`. The place is the part after the opponent, cut at the
+next " - " unless the longer name is `home_place` or one of `places`.
+Everything after the place is the note. When a note follows, a place that
+is not `home_place` or one of `places` is left out too, since the office
+may have typed the note where the place goes: the game then shows
+`home_place` (home) or the opponent's name (away). Unless `notes` is true,
+no part of the note reaches the title, description, place or tags. The
+note is also found when it is written in these ways:
+
+- after an en dash or em dash instead of " - " ("Vs Lakeside – Riverton
+  Gym – note"; an em dash always separates, an en dash or other dash when
+  a space is on either side);
+- on a second line: everything after the first line break or `<br>` of the
+  description is note, even a place written there;
+- in brackets after the opponent ("@ Lakeside (Bus at 4:30) - Lakeside
+  HS - "): the opponent is cut at the bracket;
+- after a dash with a space on one side only, inside the opponent or the
+  place ("Riverton Gym -note"): cut there.
+
+What cannot be told apart: a note typed into the place itself, with
+nothing after it ("Vs Lakeside - Senior Night - "). That text is in the
+place's slot, so it is shown as the place. Check the schedule before
+turning the source on, and ask the athletics office to type notes after
+the place, never in its place.
+
+A game the site marks POSTPONED, PPD or CANCELLED shows as postponed or
+canceled: in the title, or as the first word of a part of the typed note.
+A note that only mentions the word ("makeup of the postponed game") changes
+nothing, and "Postponed from 12/3", "Postponed (from 12/3)", "Postponed:
+from 12/3" or "PPD from 12/3" is the makeup game, not a postponed one. Each game keeps its identity through the site's own game number,
+so a rescheduled game stays the same event for its followers.
+
+Teams shared with other schools. When two or three schools field one team,
+the site lists that team's home games under the team's own name
+(`@ Riverton-Lakeside`), marks them away and names no opponent. Without
+help the calendar would show "at Riverton-Lakeside (away)". Set
+`"own_names": ["Riverton"]` and such a game is shown as a home game without
+an opponent, at the place the entry gives (your school or the partner's).
+
+The site answers one calendar month per request, whatever range is asked,
+and only when the range starts on the first of the month. This type asks
+that way; if you write your own reader for such a site, do the same.
+
+Games are filed under the `sports` category (the page's "School sports"
+chip, its own colour and mark) unless the source sets another `category`;
+a feed or link of school sports only is `category=sports`
+([API](api.md#links-to-the-calendar-page)). Leave `location_default` out:
+away games would get your school's address. Set `home_place` instead.
+
+How to find the address: open the district's or school's athletics page and
+follow its "Schedule" link. It leads to
+`https://<number>.digitalsports.com/pages/schedule/schedule.php`. Use the
+part before `/pages` as `site`. If the site lists several schools, open the
+schedule of the one you want and look in the page source for
+`entityId: '1234'`; set that number as `entity_id`.
+
+To try it with a saved answer, save one month of the schedule as JSON (the
+list the schedule page loads from `schedule-json.php`), set `entity_id`,
+and run `--try <key> --fixture month.json`. Every month then reads that file.
+
+This type sends POST requests the way the schedule page does, so it needs
+the direct fetcher (not `"fetch": "firecrawl"`). If the months read hold no
+games at all (between seasons), the source keeps what it had and shows as
+held until games appear; it is tried again every run.
+
+How to tell: the address contains `digitalsports.com`.
+
+### Adapting the school types to another district
+
+The two school types each have their own file, so they can be read, copied
+and changed without touching the others:
+
+| Type | File | What search does with it |
+|---|---|---|
+| `finalsite` | `collectors/adapters/school_calendar.py` | The school calendar topic reads closings, breaks and half days from these entries ([Search](search.md#the-school-calendar)). |
+| `digitalsports` | `collectors/adapters/school_sports.py`, with its helpers and tables (`_LEVELS`, `_TEAMS`, the status words, `_matchup`, `_sports_event`) | The school sports topic reads sports, levels, boys or girls and home or away from the titles and tags ([Search](search.md#school-sports)). |
+
+**Another district on the same product needs no code.** For Finalsite: a
+new source with the district's calendar `url`, `"category": "schools"`, and
+`skip_title_re` for its rotation days. For DigitalSports: `site`,
+`team_name`, `home_place`, and `places` or `own_names` when the site needs
+them. A level mark the table does not know ("(9TH)") is kept as written, in
+the title and as a tag; to write it out in words, add it to `_LEVELS` in
+`school_sports.py`.
+
+**A district calendar on another product.** Try the built-in types first:
+many district calendar products also publish an iCal feed (`ics`). If none
+fits, copy `school_calendar.py` into `collectors/plugins/` (see
+[Writing a parser](writing-a-parser.md)), give the type a name of its own
+in `@adapter("...")`, after the product, and change only how dates and
+titles are found. The copy must not keep the name `finalsite`: a plugin
+with a built-in type's name replaces the built-in type for every source.
+Keep three things, which the search depends on:
+
+- `"category": "schools"` on the source: closings are read only from that
+  category.
+- The titles as the district writes them ("No School - Winter Recess",
+  "Schools Closed", "Half Day"): the search reads closings from the title.
+- One event per closing day or one event over several days: both work.
+  An entry of 61 days or more (its last day 60 or more days after its
+  first) is not read as a closing.
+
+**An athletics schedule on another product.** Copy `school_sports.py` the
+same way, with a type name of its own instead of `digitalsports` (the file
+imports nothing from its package, so the copy loads as it is), and replace
+the reading of the product's pages. The functions
+that do not depend on the product (`_matchup` for "Vs Lakeside - Riverton
+Gym - note", `_own_team`, `_clock`, the status words) can be imported from
+`adapters.school_sports` instead of copied. Whatever the product, give each
+game the same shape, since that is what the school sports topic reads:
+
+- a title such as `Riverton Rams Girls Varsity Basketball at Lakeside High
+  School (away)` or `... vs. Lakeside High School (home)`;
+- tags: the sport in lower case, `boys`, `girls` or `coed`, the level in
+  words (`varsity`, `junior varsity` and `jv`, ...), `home` or `away`, and
+  `school sports`;
+- `status` `postponed` or `canceled` when the site says so, and the site's
+  own game number as `id`, so a rescheduled game stays the same event;
+- `"category": "sports"` on each game (as `digitalsports` sets it unless the
+  source names another).
+
+Typed notes may name students: leave them out unless the source asks for
+them, as `digitalsports` does with `notes`.
 
 ### `static_weekly`: a fixed weekly schedule
 
@@ -411,7 +730,7 @@ Both types are forgiving about names and formats:
 | End | `end_time`, or `end`, `end_date`, `endDate`, `dtend`, `ends_at` | same |
 | Place | `location`, `venue`, `place`, `address`, `where` | text, or an object with `name` and `address` |
 | Link | `url`, `link`, `event_url`, `href`, `permalink` | address |
-| Text | `description`, `details`, `body`, `content`, `excerpt` | text; HTML is stripped |
+| Text | `description`, `details`, `body`, `content`, `excerpt` | text or HTML; kept as plain text, up to 2,000 characters |
 | Cost | `cost`, `price`, `admission`, `fee` | text, or `0` for free |
 | Identity | `id`, `uid`, `guid` | anything stable |
 
@@ -468,6 +787,12 @@ Visitors see this under "Source freshness & coverage".
 | `ok` | Read successfully on the last run. |
 | `failed` | Could not be read (site down, page changed, scraper error). Tried again next run. |
 | `held` | The site refused access, or returned an incomplete result. After a refusal (401, 403, 429) it is not tried again until `--retry-held`. That command also lifts a pause the server set while reading event pages of an `enrich` source. |
+
+A source whose event pages the server reads (`enrich`) also shows when that
+reading is paused: when its pages' site refused a request (401, 403, 429),
+or its own listing was refused or is held, it is shown as "Event pages
+paused", with the reason, while its listing keeps its own status and keeps
+being refreshed. `--retry-held` lifts the pause.
 | `manual-refresh-required` | Not collected automatically (`manual`, `static_weekly`). |
 
 ## What the collector promises
@@ -483,10 +808,15 @@ Visitors see this under "Source freshness & coverage".
   further request to that source, in this run or later ones, until a person
   runs `--retry-held`.
 - **Events keep their identity.** An id comes from the source's own id when
-  there is one, otherwise from source, title and date. If an upcoming
-  event's page address stays the same while its title or date changes, the
-  event keeps its id, so followers are told about the change. Past events
-  are never rewritten this way.
+  there is one, otherwise from source, title and date. An event whose
+  title, date and start time stay the same keeps its id, even if its page
+  address changes. If an upcoming event's page address stays the same while
+  its title or date changes, the event keeps its id, so followers are told
+  about the change. The occurrences of a repeating series share one page,
+  so one never takes over another's id this way; a moved occurrence keeps
+  the id of the one it replaces. No two events ever end up with the same
+  id, or with each other's. Events more than two days past are never
+  rewritten this way.
 - **Only whole records.** An event with no title or no real date does not
   leave the collector, and the server skips any such record it is handed,
   so one bad entry cannot stop the rest from refreshing.

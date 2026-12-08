@@ -3,11 +3,44 @@
 // Pure helpers are exported directly; create(site) adds the functions that
 // depend on the site's time zone, name and locality rules.
 const crypto = require("node:crypto");
+// Shared with the page: what counts as free, and the plain-question search.
+const { isFree } = require("../../web/calendar/search.js");
+const facts = require("./facts");
+const tags = require("./tags");
+// Longest description kept, for collected events and member submissions.
+const DESCRIPTION_LIMIT = 2000;
+// Fields the collector may fill from a source's `defaults`; it lists them in
+// `from_defaults`, which is kept with the event but never published.
+const DEFAULTABLE = [
+  "audience",
+  "ages",
+  "age_min",
+  "age_max",
+  "cost",
+  "tags",
+  "setting",
+  "organizer",
+  "registration",
+  "accessibility",
+  "parking",
+];
+const fromDefaults = (v) =>
+  Array.isArray(v)
+    ? [...new Set(v.filter((f) => DEFAULTABLE.includes(f)))]
+    : undefined;
 const text = (v, n = 4000) =>
   String(v ?? "")
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
     .trim()
     .slice(0, n);
+// Cut long text between words, marked with "…".
+function clip(v, n = DESCRIPTION_LIMIT) {
+  const s = String(v ?? "");
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n - 1),
+    space = cut.search(/\s\S*$/);
+  return (space > n * 0.8 ? cut.slice(0, space) : cut).trimEnd() + "…";
+}
 const hash = (v) => crypto.createHash("sha256").update(String(v)).digest("hex");
 const id = () => crypto.randomBytes(16).toString("hex");
 function dateOnly(v) {
@@ -46,83 +79,152 @@ function safeURL(v) {
     return "";
   }
 }
-function matches(e, q = {}) {
+// The address of an online event: https only, as published.
+function httpsURL(v) {
+  const s = String(v || "").trim();
+  if (!s || s.length > 2000 || /[\s\x00-\x1f\x7f<>"'`]/.test(s)) return "";
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" && !u.username && !u.password ? s : "";
+  } catch {
+    return "";
+  }
+}
+// A person's corrections: fields (and "tags:<topic>") the description must
+// not fill again (facts.js).
+function notInferred(v) {
+  if (!Array.isArray(v)) return [];
+  return [
+    ...new Set(
+      v
+        .map((x) => String(x || "").trim().toLowerCase())
+        .filter((x) => facts.INFERABLE.includes(x) || /^tags:[\p{L}\p{N}][\p{L}\p{N} &'’-]{0,39}$/u.test(x)),
+    ),
+  ].slice(0, 50);
+}
+// The shipped categories, when a site names none (site.js has their
+// labels and colours).
+const DEFAULT_CATEGORIES = ["events", "schools", "sports", "government"];
+// An organization's key. "none" (any case) is the address's word for no
+// organizations (source=none, as category=none: docs/api.md), so a source
+// keyed that way is listed as "none_".
+function sourceKey(k) {
+  const key = text(k, 80);
+  return key.toLowerCase() === "none" ? key + "_" : key;
+}
+// A list filter (category, not_category, source, not_source): comma
+// separated or given more than once (a plain object's value may also be an
+// array, for the server's own callers); the set of its keys, or null when
+// none. Read as the page reads it: at most 100 keys of 80 characters.
+function listParam(q, k, lower) {
+  const raw =
+    q instanceof URLSearchParams
+      ? q.getAll(k)
+      : q[k] == null || q[k] === ""
+        ? []
+        : [].concat(q[k]);
+  const set = new Set();
+  for (const v of raw)
+    for (const x of String(v).split(",")) {
+      if (set.size >= 100) return set;
+      const key = (lower ? x.toLowerCase() : x).trim().slice(0, 80);
+      if (key) set.add(key);
+    }
+  return set.size ? set : null;
+}
+// The test a query asks for (GET events, feed.ics, GET search), its
+// parameters read once for all the events it is matched against.
+function matcher(q = {}) {
   const get = (k) => (q instanceof URLSearchParams ? q.get(k) : q[k]);
-  if (get("schooldates") === "0" && e.category === "schools") return false;
+  const noSchools = get("schooldates") === "0";
   const from = get("from"),
     to = get("to"),
     term = String(get("q") || "").toLowerCase();
-  if ((from && e.date < from) || (to && e.date > to)) return false;
-  if (
-    get("nearby") !== "1" &&
-    get("nearby") !== true &&
-    e.locality === "nearby"
-  )
-    return false;
-  if (get("category") && e.category !== get("category")) return false;
-  if (get("source") && e.source_key !== get("source")) return false;
-  if (
-    term &&
-    !`${e.title} ${e.description} ${e.location} ${e.source} ${(e.tags || []).join(" ")}`
-      .toLowerCase()
-      .includes(term)
-  )
-    return false;
-  if (get("free") && !/^(free|\$?0(?:\.00)?)(?:\s|$)/i.test(e.cost || ""))
-    return false;
-  if (
-    get("free") &&
-    /(?:[$€£]\s*(?:[1-9]\d*|0\.\d*[1-9])|\b(?:USD|EUR|GBP)\s*[1-9]|\b[1-9]\d*(?:\.\d+)?\s*(?:dollars?|euros?|pounds?))/i.test(
-      e.cost || "",
-    )
-  )
-    return false;
-  if (get("indoors") && e.setting !== "indoors") return false;
-  if (get("dropin") && e.registration !== "drop-in") return false;
-  const ages = (e.ages || []).join(" ").toLowerCase();
-  if (
-    get("kids") &&
-    !/kids|children|family|everyone|all ages|tween|grades/.test(ages) &&
-    !(e.age_min !== null && e.age_min !== undefined && e.age_min < 13)
-  )
-    return false;
-  if (
-    get("adults") &&
-    !/adult|senior|everyone|all ages/.test(ages) &&
-    !(
-      (e.age_max !== null && e.age_max !== undefined && e.age_max >= 18) ||
-      (e.age_min != null && e.age_min >= 18)
-    )
-  )
-    return false;
-  if (get("age") !== null && get("age") !== undefined && get("age") !== "") {
-    const age = +get("age");
+  const nearby = get("nearby") === "1" || get("nearby") === true;
+  // Categories and organizations: the only list first (category=,
+  // source=), then the exclusions taken out (not_category=, not_source=),
+  // as the page reads them.
+  const only = listParam(q, "category", true),
+    not = listParam(q, "not_category", true);
+  const by = listParam(q, "source"),
+    notBy = listParam(q, "not_source");
+  const free = get("free"),
+    indoors = get("indoors"),
+    dropin = get("dropin"),
+    kids = get("kids"),
+    adults = get("adults");
+  const said = get("age"),
+    hasAge = said !== null && said !== undefined && said !== "",
+    age = +said;
+  const newcomer = get("newcomer"),
+    topic = get("topic") ? String(get("topic")).toLowerCase() : "";
+  return (e) => {
+    if (noSchools && e.category === "schools") return false;
+    if ((from && (e.end_date || e.date) < from) || (to && e.date > to)) return false;
+    if (!nearby && e.locality === "nearby") return false;
+    if ((only && !only.has(e.category)) || (not && not.has(e.category)))
+      return false;
+    if ((by && !by.has(e.source_key)) || (notBy && notBy.has(e.source_key)))
+      return false;
     if (
-      e.age_min == null &&
-      e.age_max == null &&
-      !/everyone|all ages/.test(ages)
+      term &&
+      !`${e.title} ${e.description} ${e.location} ${e.source} ${(e.tags || []).join(" ")}`
+        .toLowerCase()
+        .includes(term)
+    )
+      return false;
+    if (free && !isFree(e.cost)) return false;
+    if (indoors && e.setting !== "indoors") return false;
+    if (dropin && e.registration !== "drop-in") return false;
+    const ages = (e.ages || []).join(" ").toLowerCase();
+    if (
+      kids &&
+      !/kids|children|family|everyone|all ages|tween|grades/.test(ages) &&
+      !(e.age_min !== null && e.age_min !== undefined && e.age_min < 13)
     )
       return false;
     if (
-      (e.age_min != null && age < e.age_min) ||
-      (e.age_max != null && age > e.age_max)
+      adults &&
+      !/adult|senior|everyone|all ages/.test(ages) &&
+      !(
+        (e.age_max !== null && e.age_max !== undefined && e.age_max >= 18) ||
+        (e.age_min != null && e.age_min >= 18)
+      )
     )
       return false;
-  }
-  if (get("newcomer") && !e.welcoming) return false;
-  if (
-    get("topic") &&
-    !`${e.title} ${e.description} ${e.agenda || ""}`
-      .toLowerCase()
-      .includes(String(get("topic")).toLowerCase())
-  )
-    return false;
-  return true;
+    if (hasAge) {
+      if (
+        e.age_min == null &&
+        e.age_max == null &&
+        !/everyone|all ages/.test(ages)
+      )
+        return false;
+      if (
+        (e.age_min != null && age < e.age_min) ||
+        (e.age_max != null && age > e.age_max)
+      )
+        return false;
+    }
+    if (newcomer && !e.welcoming) return false;
+    if (
+      topic &&
+      !`${e.title} ${e.description} ${e.agenda || ""}`
+        .toLowerCase()
+        .includes(topic)
+    )
+      return false;
+    return true;
+  };
+}
+// One event against a query (a loop over many: matcher, once).
+function matches(e, q = {}) {
+  return matcher(q)(e);
 }
 function escICS(v) {
   return text(v, 12000)
     .replace(/\\/g, "\\\\")
-    .replace(/\r?\n/g, "\\n")
+    .replace(/\r\n?|\n/g, "\\n")
+    .replace(/\x7f/g, "")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,");
 }
@@ -144,9 +246,56 @@ function stamp(d) {
     .replace(/[-:]/g, "")
     .replace(/\.\d{3}Z/, "Z");
 }
+// stamp() of a date that may be missing, unreadable or outside the years
+// 1970 to 2100: now instead.
+function safeStamp(d) {
+  const when = d ? new Date(d) : new Date(),
+    year = when.getUTCFullYear();
+  return stamp(Number.isNaN(when.getTime()) || year < 1970 || year > 2100 ? new Date() : when);
+}
 
 function create(site) {
   const TZ = site.timezone;
+  // The site's tag vocabulary, compiled once (web/calendar/tagwords.js).
+  const vocabulary = tags.compile(site.tags);
+  // What the description adds to an event depends only on these fields
+  // (and the vocabulary, fixed for this site), so it is worked out once per
+  // distinct content: a series that repeats one text, and every rebuild
+  // after a refresh or a save, reuse it. Only the changed fields are kept.
+  const FILL_FIELDS = [
+    "title", "description", "location", "cost", "ages", "audience", "age_min", "age_max",
+    "registration", "setting", "online_url", "tags", "from_defaults", "not_inferred", "category",
+    "source_key", "source", "organizer",
+    // The stored list of filled fields says which were guessed.
+    "from_description",
+  ];
+  const fillCache = new Map();
+  function fill(e) {
+    if (!e || typeof e !== "object") return e;
+    // The date counts only when a link's sentence names a date (another
+    // day's link is not this event's way in): most texts share one fill.
+    const key = JSON.stringify(FILL_FIELDS.map((k) => e[k] ?? null)) + (facts.readsDate(e) ? "|" + String(e.date || "") : "");
+    let delta = fillCache.get(key);
+    if (delta === undefined) {
+      const out = facts.fill(e, { vocabulary, kinds: true });
+      // A link read from the event's words passes the same check as a
+      // stored one (normalize): https only, nothing that could end an
+      // attribute.
+      if (out !== e && out.online_url !== e.online_url && !httpsURL(out.online_url)) {
+        if ("online_url" in e) out.online_url = e.online_url;
+        else delete out.online_url;
+        if (Array.isArray(out.from_description)) out.from_description = out.from_description.filter((f) => f !== "online_url");
+      }
+      delta = null;
+      if (out !== e) {
+        delta = {};
+        for (const k of Object.keys(out)) if (out[k] !== e[k]) delta[k] = out[k];
+      }
+      if (fillCache.size >= 20000) fillCache.clear();
+      fillCache.set(key, delta);
+    }
+    return delta ? { ...e, ...delta } : e;
+  }
   // "nearby" stays nearby, the home key (or the alias "local") stays home.
   // Anything else is decided by the optional patterns in the site config.
   function locality(e) {
@@ -211,10 +360,17 @@ function create(site) {
     }
   }
   // Links from any source are kept only when they are plain web addresses.
+  // A link that starts with "/" (a page on the site's own news site, as a
+  // meetings feed gives it) is completed with relative_url_base, as the
+  // event's own address is.
+  const LINKS = ["registration_url", "watch_url", "reporting_url", "agenda_url", "packet_url", "minutes_url"];
+  const onSite = (v) =>
+    String(v || "").startsWith("/") && site.relative_url_base
+      ? site.relative_url_base + v
+      : v;
   function links(e) {
     const out = {};
-    for (const k of ["registration_url", "watch_url", "reporting_url"])
-      if (k in e) out[k] = safeURL(e[k]);
+    for (const k of LINKS) if (k in e) out[k] = safeURL(onSite(e[k]));
     return out;
   }
   // Registration dates are "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM". Anything else
@@ -238,6 +394,14 @@ function create(site) {
       }
     return out;
   }
+  // The site's categories (site setting `categories`); an event filed
+  // under any other is a community event ("events").
+  const CATEGORIES = new Set(
+    (Array.isArray(site.categories) && site.categories.length
+      ? site.categories.map((c) => c.key)
+      : DEFAULT_CATEGORIES
+    ).concat("events"),
+  );
   function normalize(e) {
     const t = dateOnly(e.date) ? real(e.date, clock(e.time)) : clock(e.time),
       et = clock(e.end_time);
@@ -247,6 +411,8 @@ function create(site) {
         e.id || hash([e.source, e.url, e.date, e.title].join("|")).slice(0, 20),
       ),
       title: text(e.title, 180),
+      // Up to 4,000 characters, as written. Collected text arrives already
+      // cut to 2,000 by the collector.
       description: text(e.description),
       date: e.date,
       time: t,
@@ -258,15 +424,13 @@ function create(site) {
           : e.date,
       location: text(e.location, 350),
       source: text(e.source, 160),
-      source_key: text(e.source_key, 80),
+      source_key: sourceKey(e.source_key),
       url: safeURL(
         String(e.url || "").startsWith("/") && site.relative_url_base
           ? site.relative_url_base + e.url
           : e.url,
       ),
-      category: ["events", "schools", "government"].includes(e.category)
-        ? e.category
-        : "events",
+      category: CATEGORIES.has(e.category) ? e.category : "events",
       locality: locality(e),
       ages: Array.isArray(e.ages)
         ? e.ages.map((v) => text(v, 70))
@@ -279,12 +443,18 @@ function create(site) {
         : "scheduled",
       registration: e.registration || "unknown",
       ...links(e),
+      // A civic meeting's board ("Planning Board"), for search; set only
+      // by a meetings source (collectors/adapters/civic_meetings.py).
+      ...("meeting_body" in e ? { meeting_body: text(e.meeting_body, 160) } : {}),
+      ...("online_url" in e ? { online_url: httpsURL(e.online_url) } : {}),
+      ...("not_inferred" in e ? { not_inferred: notInferred(e.not_inferred) } : {}),
       ...registrationDates(e),
       setting: e.setting || "unknown",
       cost: text(e.cost, 250),
       all_day: e.all_day === true,
       time_unknown: !t && !e.all_day,
       timezone: TZ,
+      from_defaults: fromDefaults(e.from_defaults),
     };
   }
   function validate(input) {
@@ -322,7 +492,9 @@ function create(site) {
     )
       throw new Error("Choose a registration status.");
     if (
-      !["unknown", "indoors", "outdoors", "online", "mixed"].includes(e.setting)
+      !["unknown", "indoors", "outdoors", "online", "mixed", "hybrid"].includes(
+        e.setting,
+      )
     )
       throw new Error("Choose an indoor/outdoor setting.");
     const allowed = [
@@ -358,8 +530,17 @@ function create(site) {
       "organizer",
     ])
       out[k] = text(input[k], 1500);
-    for (const k of ["registration_url", "watch_url", "reporting_url"])
-      out[k] = safeURL(input[k]);
+    // (A meeting's board and its documents stay when its organizer edits it.)
+    if ("meeting_body" in input) out.meeting_body = text(input.meeting_body, 160);
+    for (const k of LINKS)
+      if (k in input || ["registration_url", "watch_url", "reporting_url"].includes(k))
+        out[k] = safeURL(input[k]);
+    // Where an online event is attended (https only), and what a person
+    // says the description must not fill (facts.js).
+    if (input.online_url && !httpsURL(input.online_url))
+      throw new Error("Use an https:// link for the online event.");
+    out.online_url = httpsURL(input.online_url);
+    if ("not_inferred" in input) out.not_inferred = notInferred(input.not_inferred);
     for (const k of ["registration_opens", "registration_deadline"]) {
       out[k] = "";
       if (input[k]) {
@@ -419,14 +600,72 @@ function create(site) {
       end = e.end_time ? instant(e.end_date || e.date, e.end_time) : null;
     return { start: stamp(start), end: end ? stamp(end) : null, date: false };
   }
-  function ics(events, base, kind = "event") {
+  // A feed's name says what it holds: the site's name, then the categories,
+  // organizations and filters asked for ("Riverton Community Calendar:
+  // School sports"). `params`: the feed's query; `names`: source key ->
+  // organization name. The whole calendar is just the site's name.
+  const QUICK_NAMES = [
+    ["free", "Free"],
+    ["kids", "Kids"],
+    ["adults", "Adults"],
+    ["indoors", "Indoors"],
+    ["dropin", "No registration"],
+    ["newcomer", "Newcomer friendly"],
+  ];
+  function feedName(params, names = new Map()) {
+    const q = params instanceof URLSearchParams ? params : new URLSearchParams(params || {});
+    const label = (k) => (site.categories || []).find((c) => c.key === k)?.label || k;
+    const list = (keys, said, many) => {
+      const words = [...keys].map(said);
+      return words.length > 3
+        ? words.length + " " + many
+        : words.length > 1
+          ? words.slice(0, -1).join(", ") + " and " + words.at(-1)
+          : words.join("");
+    };
+    const order = (site.categories || []).map((c) => c.key);
+    const byOrder = (set) =>
+      [...set].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    const parts = [];
+    if (q.get("kind") === "registration") parts.push("Registration reminders");
+    // ("none": no categories, or no organizations.)
+    const some = (set) => [...set].filter((k) => k.toLowerCase() !== "none");
+    const only = listParam(q, "category", true),
+      not = listParam(q, "not_category", true);
+    if (only)
+      parts.push(some(only).length ? list(byOrder(some(only)), label, "categories") : "no categories");
+    else if (not) parts.push("without " + list(byOrder(not), label, "categories"));
+    const by = listParam(q, "source"),
+      notBy = listParam(q, "not_source");
+    const organization = (k) => names.get(k) || k;
+    if (by)
+      parts.push(some(by).length ? list(some(by).sort(), organization, "organizations") : "no organizations");
+    else if (notBy) parts.push("without " + list([...notBy].sort(), organization, "organizations"));
+    for (const [k, said] of QUICK_NAMES) if (q.get(k) && q.get(k) !== "0") parts.push(said);
+    if (/^\d{1,3}$/.test(q.get("age") || "")) parts.push("Age " + +q.get("age"));
+    const words = text(q.get("q") || "", 60);
+    if (words) parts.push("“" + words + "”");
+    if (q.get("nearby") === "1") parts.push("with nearby towns");
+    const name = parts.length ? site.name + ": " + parts.join(", ") : site.name;
+    // (Cut between characters, not inside one.)
+    const chars = [...name];
+    return chars.length > 160 ? chars.slice(0, 159).join("").trimEnd() + "…" : name;
+  }
+  // `options.name`: the calendar's name (feeds: feedName); `options.feed`:
+  // a subscription, which tells calendar apps to look again every hour.
+  function ics(events, base, kind = "event", options = {}) {
+    const name = options.name || site.name;
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
       "PRODID:-//" + escICS(site.name) + "//Community Calendar//EN",
       "CALSCALE:GREGORIAN",
-      "X-WR-CALNAME:" + escICS(site.name),
+      "NAME:" + escICS(name),
+      "X-WR-CALNAME:" + escICS(name),
       "X-WR-TIMEZONE:" + TZ,
+      ...(options.feed
+        ? ["REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H"]
+        : []),
     ];
     for (const e of events) {
       let s;
@@ -442,6 +681,11 @@ function create(site) {
         continue; // leave one unusable event out of a feed
       }
       const url = base + "/calendar?event=" + encodeURIComponent(e.id);
+      // Facts read from the description say so; an online event carries
+      // its way in (the organizer's own address, never rewritten).
+      const inferred = Array.isArray(e.from_description) ? e.from_description : [];
+      const online = ["online", "hybrid"].includes(e.setting),
+        join = online ? httpsURL(e.online_url) : "";
       lines.push(
         "BEGIN:VEVENT",
         "UID:" +
@@ -449,7 +693,9 @@ function create(site) {
           (kind === "registration" ? "-registration" : "") +
           "@" +
           site.host,
-        "DTSTAMP:" + stamp(e.updated_at || e.checked_at || new Date()),
+        // Required: when this copy was made (UTC). A date that cannot be
+        // read is now, never the end of the whole feed.
+        "DTSTAMP:" + safeStamp(e.updated_at || e.checked_at),
         "SEQUENCE:" + Number(e.sequence || 0),
         "DTSTART" + (s.date ? ";VALUE=DATE" : "") + ":" + s.start,
       );
@@ -464,7 +710,10 @@ function create(site) {
                 : "Registration opens: "
               : "") + e.title,
           ),
-        "LOCATION:" + escICS(e.location),
+        // A venue stays the location when online was only read from the
+        // description; the link is in URL and the description.
+        "LOCATION:" +
+          escICS(e.setting === "online" && !(inferred.includes("setting") && e.location && !/https?:|www\./i.test(e.location)) ? join || "Online" : e.location),
         "DESCRIPTION:" +
           escICS(
             [
@@ -472,15 +721,24 @@ function create(site) {
               e.time_unknown
                 ? "Start time not provided; check with the organizer."
                 : "",
-              e.cost ? "Cost: " + e.cost : "",
+              join
+                ? "Join online: " + join + (inferred.includes("online_url") ? " (link found in the event's description)" : "")
+                : "",
+              e.cost
+                ? "Cost: " + e.cost + (inferred.includes("cost") ? " (read from the event's description)" : "")
+                : "",
               e.registration_url ? "Registration: " + e.registration_url : "",
-              e.url ? "Organizer: " + e.url : "",
+              // A meeting's page and documents, by name.
+              // (A meeting with no page of its own yet links to the list of
+              // meetings.)
+              e.url ? (e.meeting_body !== undefined || e.feed_id !== undefined ? (e.page_pending === true ? "Meetings list: " : "Meeting page: ") : "Organizer: ") + e.url : "",
+              ...[["agenda_url", "Agenda"], ["packet_url", "Packet"], ["watch_url", "Watch"], ["minutes_url", "Minutes"], ["reporting_url", "Coverage"]].map(([k, name]) => (e[k] ? name + ": " + e[k] : "")),
               url,
             ]
               .filter(Boolean)
               .join("\n\n"),
           ),
-        "URL:" + url,
+        "URL:" + (join || url),
         "STATUS:" +
           (e.status === "canceled"
             ? "CANCELLED"
@@ -502,6 +760,11 @@ function create(site) {
   }
   function google(e, base, kind = "event") {
     const s = span(e, kind);
+    let end = s.end;
+    if (!end && !s.date && e.time) {
+      // Default to +1 hour when an organizer gave a start time without an end time.
+      end = stamp(+instant(e.date, e.time) + 60 * 60000);
+    }
     const p = new URLSearchParams({
       action: "TEMPLATE",
       text:
@@ -512,7 +775,7 @@ function create(site) {
             : "") +
         (kind === "registration" ? "Registration: " : "") +
         e.title,
-      dates: s.start + "/" + (s.end || s.start),
+      dates: s.start + "/" + (end || s.start),
       ctz: TZ,
       location: e.location,
       details: [
@@ -534,10 +797,36 @@ function create(site) {
     normalize,
     validate,
     ics,
+    feedName,
     google,
     span,
+    // Fills empty fields from the event's own words, with the site's
+    // vocabulary; cached per content.
+    fill,
+    vocabulary,
   };
 }
 
-const pure = { text, hash, id, dateOnly, addDays, clock, safeURL, matches };
+const pure = {
+  text,
+  clip,
+  hash,
+  id,
+  dateOnly,
+  addDays,
+  clock,
+  safeURL,
+  matches,
+  matcher,
+  sourceKey,
+  isFree,
+  DESCRIPTION_LIMIT,
+  DEFAULTABLE,
+  // Fills cost, ages, registration, setting, the online link or tags from
+  // the event's own words when its source left them empty. Not stored; see
+  // facts.js.
+  fill: facts.fill,
+  httpsURL,
+  notInferred,
+};
 module.exports = { ...pure, create };

@@ -28,10 +28,11 @@ class FetchProviderError(RuntimeError):
 class Page:
     """Minimal stand-in for ``requests.Response``."""
 
-    def __init__(self, status_code, text, url=""):
+    def __init__(self, status_code, text, url="", headers=None):
         self.status_code = status_code
         self.text = text or ""
         self.url = url
+        self.headers = dict(headers or {})
         self.ok = 200 <= status_code < 400
 
     @property

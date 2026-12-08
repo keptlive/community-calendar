@@ -5,6 +5,8 @@
 /config/sources.json
 /collectors/plugins/*
 !/collectors/plugins/README.md
+/web/calendar/site-topics/*
+!/web/calendar/site-topics/README.md
 *.env
 
 # Local model files for the photo reader

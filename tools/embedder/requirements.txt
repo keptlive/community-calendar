@@ -1,0 +1,5 @@
+# The reference embedder's own requirements (not the calendar's: the
+# calendar itself has none for this). Python 3.10 or newer.
+onnxruntime>=1.17
+tokenizers>=0.15
+numpy>=1.24

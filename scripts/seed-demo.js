@@ -22,8 +22,8 @@ const SOURCES = {
   town: ["Town of Riverton", "Riverton Town Hall, 1 Main Street"],
   schools: ["Riverton School District", "Riverton School District"],
   nature: [
-    "Cedar Falls Nature Center",
-    "Cedar Falls Nature Center, 9 Trail Road, Cedar Falls",
+    "Maple Hollow Nature Center",
+    "Maple Hollow Nature Center, 9 Trail Road, Maple Hollow",
   ],
   arts: ["Riverton Arts Council", "Riverton Arts Center, 20 Depot Square"],
   market: ["Riverton Farmers Market", "Depot Square, Riverton"],

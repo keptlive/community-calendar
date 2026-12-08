@@ -8,7 +8,7 @@
   "locality": {
     "home_label": "Riverton",
     "home_match": "riverton",
-    "nearby_match": "lakeside|pine hollow|cedar falls"
+    "nearby_match": "lakeside|pine hollow|maple hollow"
   },
   "home_url": "/",
   "nav": [
@@ -24,5 +24,34 @@
     "label": "Sign in",
     "storage_key": "calendar-account"
   },
-  "user_agent": "RivertonCalendar/1.0 (+https://calendar.example.org/calendar)"
+  "notifications": {
+    "enabled": false,
+    "push": true,
+    "email": true
+  },
+  "tags": {
+    "_note": "One tag vocabulary for events and questions (docs/descriptions.md). Add words to a built-in tag or make your own; an empty list switches a tag off; meeting_hosts are your own video service's hosts.",
+    "add": { "pickleball": ["pickleball", "paddle sports"], "music": ["steel drum"] },
+    "not": { "art": ["art deco"] },
+    "meeting_hosts": ["meet.example.org"]
+  },
+  "user_agent": "RivertonCalendar/1.0 (+https://calendar.example.org/calendar)",
+  "search": {
+    "weekend_starts": "Friday 17:00",
+    "week_starts": "Monday",
+    "next_weekday": "following-week",
+    "times_of_day": { "after_school": "15:00-18:00" },
+    "default_days": 90,
+    "holidays": {
+      "builtin": true,
+      "extra": { "Riverton Days": "second saturday of june" }
+    },
+    "synonyms": [["pickleball", "paddle"], ["maple hollow", "the hollow"], ["rhs", "riverton high"]],
+    "suggestions": ["Today", "This weekend", "For kids", "Free", "Outdoors"],
+    "nearby": "include",
+    "teams": ["Rams", "Riverton Rams"],
+    "school_terms": ["state exams", "moving up day"],
+    "meeting_bodies": { "Riverton Village Board": ["BOT"], "Zoning Board of Appeals": ["ZBA"] },
+    "topics": ["school-calendar", "school-sports", "civic-meetings"]
+  }
 }
