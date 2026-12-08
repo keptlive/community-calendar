@@ -2410,12 +2410,18 @@ textarea {
 
 /* Weather badge in week strip, Places venue explorer & Subscribe feeds directory */
 .week-wx {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   font-size: 10px;
   line-height: 1.2;
   color: var(--muted);
   margin-top: 2px;
   white-space: nowrap;
+}
+.week-wx .wx-ic {
+  flex-shrink: 0;
 }
 .week-wx.is-wet {
   color: #2f6f8f;

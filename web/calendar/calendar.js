@@ -1758,14 +1758,16 @@
     const pool = events.filter(
       (e) => matches(e, q) && ok.cat(e) && ok.src(e) && ok.town(e),
     );
+    const wxSvg = (d) =>
+      `<svg class="wx-ic" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const wxGlyph = {
-      sun: "☀",
-      partly: "⛅",
-      cloud: "☁",
-      rain: "🌧",
-      snow: "❄",
-      storm: "⛈",
-      fog: "🌫",
+      sun: wxSvg('<circle cx="8" cy="8" r="3"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/>'),
+      partly: wxSvg('<circle cx="6" cy="6" r="2.4"/><path d="M6 1.8v1.2M1.8 6H3M3 3l.9.9M9 3l-.9.9"/><path d="M5.5 13h6.3a2.4 2.4 0 0 0 .3-4.8A3.2 3.2 0 0 0 6 7.5a2.6 2.6 0 0 0-.5 5.5z" fill="var(--paper)"/>'),
+      cloud: wxSvg('<path d="M4.5 12.5h7.3a2.6 2.6 0 0 0 .3-5.2A3.6 3.6 0 0 0 5.3 6.2a3 3 0 0 0-.8 6.3z"/>'),
+      rain: wxSvg('<path d="M4.5 9.5h7.2a2.3 2.3 0 0 0 .3-4.6A3.2 3.2 0 0 0 5.8 4a2.7 2.7 0 0 0-1.3 5.5z"/><path d="M5.5 12l-.8 2.2M8.5 12l-.8 2.2M11.5 12l-.8 2.2"/>'),
+      snow: wxSvg('<path d="M4.5 9.5h7.2a2.3 2.3 0 0 0 .3-4.6A3.2 3.2 0 0 0 5.8 4a2.7 2.7 0 0 0-1.3 5.5z"/><circle cx="5.5" cy="13" r=".7" fill="currentColor"/><circle cx="8.5" cy="13.8" r=".7" fill="currentColor"/><circle cx="11.5" cy="13" r=".7" fill="currentColor"/>'),
+      storm: wxSvg('<path d="M4.5 9h7.2a2.3 2.3 0 0 0 .3-4.6A3.2 3.2 0 0 0 5.8 3.5a2.7 2.7 0 0 0-1.3 5.5z"/><path d="M8.5 9.5l-1.5 3h2l-1 2.5"/>'),
+      fog: wxSvg('<path d="M3 6h10M2 9h12M4 12h8"/>'),
     };
     const tomorrow = plus(today, 1);
     $("#week-ribbon").innerHTML =
