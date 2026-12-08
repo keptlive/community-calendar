@@ -82,6 +82,9 @@ const DEFAULTS = {
   // host notify()) is active. false: hides notification UI. true or an object
   // { enabled, client_url, account_url, push, email }: turns full UI on.
   notifications: null,
+  // Optional server-cached National Weather Service forecast for the 7-day
+  // week strip: { "lat": 41.2084, "lon": -73.8912 }. Off when absent.
+  weather: null,
   // How the search box reads questions: weekend, week start, times of day,
   // holidays, synonyms, suggestions. See docs/search.md. Checked by
   // search.settings(); a bad value falls back to its default with a warning.
@@ -748,6 +751,11 @@ function publicSite(site, extra = {}) {
     suggest_source_url: site.suggest_source_url,
     signin: { ...site.signin },
     notifications: resolveNotifications(site, extra),
+    weather_enabled: !!(
+      isObject(site.weather) &&
+      Number.isFinite(Number(site.weather.lat)) &&
+      Number.isFinite(Number(site.weather.lon))
+    ),
     plan_storage_key: site.plan_storage_key,
     digest_title: site.digest_title,
     plan_title: site.plan_title,

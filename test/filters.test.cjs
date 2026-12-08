@@ -193,7 +193,7 @@ test("address: a host's own parameters stay byte for byte, in their place", () =
   // Upper case is not the page's.
   assert.equal(write(F.read("CATEGORY=sports", CTX), "CATEGORY=sports"), "CATEGORY=sports");
   // What the page owns, as documented.
-  assert.deepEqual(F.OWN, ["q", "view", "section", "month", "date", "age", "free", "kids", "adults", "indoors", "dropin", "nearby", "category", "not_category", "schooldates", "source", "not_source"]);
+  assert.deepEqual(F.OWN, ["q", "view", "section", "month", "date", "age", "free", "kids", "adults", "seniors", "indoors", "dropin", "nearby", "category", "not_category", "schooldates", "source", "not_source"]);
 });
 
 test("address: old links mean what they meant; bad values are left out", () => {

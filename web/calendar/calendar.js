@@ -334,6 +334,7 @@
     nearbyLoaded = false,
     nearbyLoading = false,
     nearbyByMonth = {},
+    weatherDays = {},
     // Organization names by key, and whether all their chips are shown.
     sourceNames = new Map(),
     sourcesOpen = false,
@@ -881,6 +882,9 @@
       if (on)
         list = list.filter((e) => e.date <= on && (e.end_date || e.date) >= on);
       else if (range === "today") list = list.filter((e) => onDay(e, today));
+      else if (range === "tonight") list = list.filter(isTonight);
+      else if (range === "tomorrow")
+        list = list.filter((e) => onDay(e, plus(today, 1)));
       else if (range === "weekend") list = inWeekend(list);
     }
     return list;
@@ -997,10 +1001,17 @@
   }
   // The days shown: the day chosen, today, the weekend or the month (in the
   // list, the current month from today on).
+  const isTonight = (e) =>
+    onDay(e, today) &&
+    !e.all_day &&
+    ((e.time && e.time >= "17:00") || (e.end_time && e.end_time >= "18:00"));
   function inDates(list) {
     if ($("#ondate").value)
       return list.filter((e) => onDay(e, $("#ondate").value));
     if (range === "today") return list.filter((e) => onDay(e, today));
+    if (range === "tonight") return list.filter(isTonight);
+    if (range === "tomorrow")
+      return list.filter((e) => onDay(e, plus(today, 1)));
     if (range === "weekend") return inWeekend(list);
     const month = $("#month").value;
     return list.filter(
@@ -1658,17 +1669,24 @@
       free: "Free",
       kids: "Kids",
       adults: "Adults",
+      seniors: "Seniors",
       indoors: "Indoors",
       dropin: "No registration",
     };
     for (const [key, label] of Object.entries(labels)) {
-      document
-        .querySelector('[data-filter="' + key + '"]')
-        .setAttribute("aria-pressed", !!quick[key]);
+      const btn = document.querySelector('[data-filter="' + key + '"]');
+      if (btn) btn.setAttribute("aria-pressed", !!quick[key]);
       if (quick[key]) chips.push([key, label]);
     }
-    if (range)
-      chips.push(["range", range === "today" ? "Today" : "This weekend"]);
+    if (range) {
+      const rangeLabels = {
+        today: "Today",
+        tonight: "Tonight",
+        tomorrow: "Tomorrow",
+        weekend: "This weekend",
+      };
+      chips.push(["range", rangeLabels[range] || range]);
+    }
     if ($("#search").value.trim())
       chips.push(["search", "“" + $("#search").value.trim() + "”"]);
     if ($("#age").value) chips.push(["age", "Age " + $("#age").value]);
@@ -1740,14 +1758,30 @@
     const pool = events.filter(
       (e) => matches(e, q) && ok.cat(e) && ok.src(e) && ok.town(e),
     );
+    const wxGlyph = {
+      sun: "☀",
+      partly: "⛅",
+      cloud: "☁",
+      rain: "🌧",
+      snow: "❄",
+      storm: "⛈",
+      fog: "🌫",
+    };
+    const tomorrow = plus(today, 1);
     $("#week-ribbon").innerHTML =
       '<p class="ribbon-label">A little room in your week</p><div class="week-days">' +
       Array.from({ length: 7 }, (_, i) => {
         const date = plus(first, i),
           count = pool.filter((e) => onDay(e, date)).length,
+          wx = weatherDays[date] || null,
+          wxHtml =
+            wx && Number.isFinite(wx.temp)
+              ? `<span class="week-wx${wx.precip >= 50 ? " is-wet" : ""}" title="${escape(`${wx.temp}°${wx.unit || "F"} · ${wx.short}${wx.precip >= 30 ? ` (${wx.precip}% precip)` : ""} — National Weather Service`)}" aria-hidden="true">${wxGlyph[wx.icon] || "☀"} ${wx.temp}°</span>`
+              : "",
           chosen =
             selected === date ||
-            (range === "today" && date === today) ||
+            ((range === "today" || range === "tonight") && date === today) ||
+            (range === "tomorrow" && date === tomorrow) ||
             (range === "weekend" &&
               date >= weekend()[0] &&
               date <= weekend()[1]);
@@ -1757,18 +1791,25 @@
           '" aria-pressed="' +
           chosen +
           '" aria-label="' +
-          escape(dateLabel(date)) +
-          ", " +
-          count +
-          " " +
-          (count === 1 ? "event" : "events") +
+          escape(
+            dateLabel(date) +
+              ", " +
+              count +
+              " " +
+              (count === 1 ? "event" : "events") +
+              (wx && Number.isFinite(wx.temp)
+                ? `, ${wx.temp}°${wx.unit || "F"} ${wx.short}`
+                : ""),
+          ) +
           '"><span>' +
           escape(
             date === today ? "Today" : dateLabel(date, { weekday: "short" }),
           ) +
           "</span><strong>" +
           Number(date.slice(8)) +
-          "</strong><small>" +
+          "</strong>" +
+          wxHtml +
+          "<small>" +
           count +
           " " +
           (count === 1 ? "event" : "events") +
@@ -1924,7 +1965,11 @@
         ? "A weekend around " + (PLACE || "town")
         : range === "today" && view === "agenda"
           ? "Today " + (PLACE ? "in " + PLACE : "around town")
-          : viewNames[view];
+          : range === "tonight" && view === "agenda"
+            ? "Tonight " + (PLACE ? "in " + PLACE : "around town")
+            : range === "tomorrow" && view === "agenda"
+              ? "Tomorrow " + (PLACE ? "in " + PLACE : "around town")
+              : viewNames[view];
     if (view === "agenda" && $("#ondate").value)
       $("#view-title").textContent = dateLabel($("#ondate").value);
     $$("[data-view]").forEach((b) =>
@@ -1932,6 +1977,8 @@
     );
     $("#list-view").setAttribute("aria-pressed", layout === "list");
     $("#month-view").setAttribute("aria-pressed", layout === "month");
+    if ($("#places-view"))
+      $("#places-view").setAttribute("aria-pressed", layout === "places");
     $("#age-note").hidden = !$("#age").value;
     const list = active();
     renderFacets();
@@ -1939,7 +1986,8 @@
     closestFor();
     $("#result-count").textContent =
       list.length + " " + (list.length === 1 ? "event" : "events");
-    $("#more").hidden = layout === "month" || list.length <= limit;
+    $("#more").hidden =
+      layout === "month" || layout === "places" || list.length <= limit;
     $("#view-description").innerHTML =
       view === "registration"
         ? '<p class="view-note">Openings and deadlines in the next seven days, plus confirmed waitlists. <strong>Save a registration reminder separately from the event.</strong></p>'
@@ -2074,6 +2122,13 @@
       !["registration", "plan", "mine"].includes(view)
     ) {
       renderMonth(list);
+      return;
+    }
+    if (
+      layout === "places" &&
+      !["registration", "plan", "mine"].includes(view)
+    ) {
+      renderPlaces(list);
       return;
     }
     const CLOSURE_NOTICE_RE =
@@ -2217,6 +2272,52 @@
     if (stops.length > 2)
       q.set("waypoints", stops.slice(1, -1).slice(0, 8).join("|"));
     return "https://www.google.com/maps/dir/?" + q;
+  }
+  function renderPlaces(list) {
+    const groups = new Map();
+    for (const e of list) {
+      const onlineOnly = e.setting === "online" && !onlineRead(e);
+      const rawPlace = onlineOnly
+        ? "Online"
+        : directionsQuery(e) || placeLabel(e) || e.source || "Other places";
+      const key = rawPlace.toLowerCase();
+      if (!groups.has(key)) {
+        groups.set(key, {
+          name: rawPlace,
+          locality: e.locality,
+          dir: onlineOnly ? null : directionsLink(e),
+          events: [],
+        });
+      }
+      groups.get(key).events.push(e);
+    }
+    const sorted = [...groups.values()].sort(
+      (a, b) =>
+        (a.name === "Online") - (b.name === "Online") ||
+        (a.locality === "nearby") - (b.locality === "nearby") ||
+        b.events.length - a.events.length ||
+        a.name.localeCompare(b.name),
+    );
+    $("#events").innerHTML =
+      `<p class="month-instructions">${sorted.length} ${sorted.length === 1 ? "place" : "places"} with upcoming events. Tap any event for details or open directions in your device’s maps app.</p>` +
+      `<div class="places-grid">` +
+      sorted
+        .map((g) => {
+          const items = g.events
+            .slice(0, 4)
+            .map(
+              (ev) =>
+                `<li><button class="text-button" data-event="${escape(ev.id)}"><strong>${escape(ev.title)}</strong><span>${escape(dateLabel(ev.date, { weekday: "short", month: "short", day: "numeric" }))}${ev.all_day ? " · All day" : ev.time ? " · " + escape(timeLabel(ev.time)) : ""}</span></button></li>`,
+            )
+            .join("");
+          const more =
+            g.events.length > 4
+              ? `<p class="tiny places-more">+${g.events.length - 4} more upcoming</p>`
+              : "";
+          return `<article class="place-card"><div class="place-head"><div><h3>${escape(g.name)}</h3><p class="tiny">${g.events.length} ${g.events.length === 1 ? "event" : "events"}${g.locality === "nearby" ? " · Nearby" : ""}</p></div>${g.dir ? `<a class="directions-link place-dir" href="${escape(g.dir.url)}"${g.dir.external ? ' target="_blank" rel="noopener"' : ""} aria-label="${escape("Directions to " + g.dir.dest)}">Directions ↗</a>` : ""}</div><ul class="place-events">${items}</ul>${more}</article>`;
+        })
+        .join("") +
+      `</div>`;
   }
   function renderMonth(list) {
     const month = $("#month").value,
@@ -2393,6 +2494,16 @@
       }
       render();
       refreshSuggestions();
+      if (SITE.weather_enabled && !Object.keys(weatherDays).length) {
+        api("weather")
+          .then((w) => {
+            if (w && w.days && Object.keys(w.days).length) {
+              weatherDays = w.days;
+              renderControls();
+            }
+          })
+          .catch(() => {});
+      }
       if (typeof requestIdleCallback === "function")
         requestIdleCallback(warmSearch, { timeout: 1500 });
       else setTimeout(warmSearch, 600);
@@ -3021,16 +3132,57 @@
       sources: sources.map((s) => s.key),
       asking: false,
     }).toString();
-    const feed = location.origin + API + "feed.ics" + (q ? "?" + q : "");
+    const feedUrl = (qs) => location.origin + API + "feed.ics" + (qs ? "?" + qs : "");
+    const feed = feedUrl(q);
     const what =
       view === "registration"
         ? "Subscribe to registration reminders: the registration deadlines and openings of events matching your current categories, organizations, towns, age and quick filters, the later ones too, not only this week’s."
         : "Subscribe to future events matching your current categories, organizations, towns, age, quick filters and section.";
+    // Curated one-tap feeds directory leveraging the live /feed.ics filters.
+    const presets = [
+      { label: "All local events", qs: "schooldates=0" },
+      { label: "Free events only", qs: "free=1&schooldates=0" },
+      { label: "Kids & family", qs: "kids=1&schooldates=0" },
+      { label: "Seniors", qs: "seniors=1&schooldates=0" },
+    ];
+    for (const c of CATEGORIES) {
+      if (c.key !== "events")
+        presets.push({ label: c.label, qs: "category=" + encodeURIComponent(c.key) });
+    }
+    const orgCounts = new Map();
+    for (const e of events)
+      if (e.date >= today && e.source_key)
+        orgCounts.set(e.source_key, (orgCounts.get(e.source_key) || 0) + 1);
+    const topOrgs = [...orgCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([k]) => ({
+        label: sourceLabel(k),
+        qs: "source=" + encodeURIComponent(k) + "&nearby=1",
+      }));
+    const dirRows = [...presets, ...topOrgs]
+      .map((p) => {
+        const u = feedUrl(p.qs);
+        return `<li><span class="feed-name">${escape(p.label)}</span><span class="feed-btns"><a href="${escape(u.replace(/^https?:/, "webcal:"))}">Apple/ICS</a><a href="https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(u)}" target="_blank" rel="noopener">Google</a><button type="button" class="text-button" data-copy-feed="${escape(u)}">Copy</button></span></li>`;
+      })
+      .join("");
     utility(
       PLACE ? "Take " + escape(PLACE) + " with you." : "Take it with you.",
-      `<p>${what} Search words and date shortcuts are not applied to a continuing subscription.</p><div class="utility-links"><a href="https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(feed)}" target="_blank" rel="noopener">Subscribe in Google Calendar ↗</a><a href="${escape(feed.replace(/^https?:/, "webcal:"))}">Subscribe in Apple Calendar / a calendar app ↗</a><a href="${escape(feed)}">Download calendar (.ics)</a></div><label class="tiny">For Outlook or another app: add a calendar from the web</label><div class="copy-row"><input id="feed-url" aria-label="Subscription URL" readonly value="${escape(feed)}"><button id="copy-feed">Copy</button></div><p class="hint" style="margin-top:12px">Subscriptions refresh on your calendar app’s schedule. Downloading a file is a one-time import. For prompt change alerts, follow an event here.</p>`,
+      `<p>${what} Search words and date shortcuts are not applied to a continuing subscription.</p><div class="utility-links"><a href="https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(feed)}" target="_blank" rel="noopener">Subscribe in Google Calendar ↗</a><a href="${escape(feed.replace(/^https?:/, "webcal:"))}">Subscribe in Apple Calendar / a calendar app ↗</a><a href="${escape(feed)}">Download calendar (.ics)</a></div><label class="tiny">For Outlook or another app: add a calendar from the web</label><div class="copy-row"><input id="feed-url" aria-label="Subscription URL" readonly value="${escape(feed)}"><button id="copy-feed">Copy</button></div><details class="feed-directory"><summary>Browse ready-made calendar feeds (${presets.length + topOrgs.length})</summary><ul class="feed-dir-list">${dirRows}</ul></details><p class="hint" style="margin-top:12px">Subscriptions refresh on your calendar app’s schedule. Downloading a file is a one-time import. For prompt change alerts, follow an event here.</p>`,
     );
     $("#copy-feed").onclick = () => copyLink(feed);
+    $$("[data-copy-feed]").forEach(
+      (b) =>
+        (b.onclick = async () => {
+          const u = b.dataset.copyFeed;
+          try {
+            await navigator.clipboard.writeText(u);
+            toast("Feed URL copied.");
+          } catch {
+            copyLink(u);
+          }
+        }),
+    );
   }
   function correction(e) {
     if (!account()?.accountId) {
@@ -3695,6 +3847,11 @@
     $("#ondate").value = "";
     render();
   };
+  if ($("#places-view"))
+    $("#places-view").onclick = () => {
+      layout = "places";
+      render();
+    };
   $("#month").onchange = () => {
     range = "";
     $("#ondate").value = "";

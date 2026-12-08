@@ -548,3 +548,67 @@ test("notifications UI feature flag: publicSite resolves off, host, module, and 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("rich OG event previews, weather flag, and tonight/tomorrow/seniors/places filter round-trip", async () => {
+  const http = require("node:http");
+  const F = require("../web/calendar/filters.js");
+  const { loadSite, publicSite } = require("../server/calendar/site");
+  const { createCalendar } = require("../server/calendar");
+  const lib = require("../server/calendar/lib");
+
+  // 1. Filters round-trip for tonight, tomorrow, places, seniors
+  for (const qs of ["?view=tonight", "?view=tomorrow", "?view=places", "?seniors=1"]) {
+    const st = F.read(qs, { categories: ["events", "schools"] });
+    assert.equal("?" + F.write(st, { categories: ["events", "schools"] }), qs);
+  }
+  // 2. seniors filter matches audience_tags or stated ages consistently in filters.js & lib.js
+  const seniorEv = { id: "s1", title: "Coffee Hour", date: "2026-12-12", ages: [], audience_tags: ["seniors"] };
+  const kidEv = { id: "k1", title: "Storytime", date: "2026-12-12", ages: ["Ages 3-5"], audience_tags: ["kids"] };
+  assert.equal(F.wants(seniorEv, { seniors: true }, () => false), true);
+  assert.equal(F.wants(kidEv, { seniors: true }, () => false), false);
+  assert.equal(lib.matches(seniorEv, { seniors: "1" }), true);
+  assert.equal(lib.matches(kidEv, { seniors: "1" }), false);
+
+  // 3. Weather config flag
+  assert.equal(publicSite(loadSite({})).weather_enabled, false);
+  assert.equal(publicSite(loadSite({ weather: { lat: 40.5, lon: -74.8 } })).weather_enabled, true);
+
+  // 4. Rich Open Graph preview HTML via /public/calendar/page?event=<id>
+  const dir = makeDir([
+    {
+      id: "ev-jazz-1",
+      source: "Town Hall",
+      source_key: "town",
+      title: "Winter Brass Quartet",
+      date: "2026-12-12",
+      time: "19:30",
+      location: "Main Hall, 10 River Rd",
+      cost: "Free",
+      description: "An evening concert of holiday brass music.",
+    },
+  ]);
+  try {
+    const app = createCalendar({
+      dir,
+      collect: false,
+      site: { name: "Riverton Calendar", base_url: "https://riverton.example", home_url: "/" },
+    });
+    await app.refresh({ enrich: false });
+    const server = http.createServer((req, res) => app.handle(req, res));
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const port = server.address().port;
+    try {
+      const html = await fetch(`http://127.0.0.1:${port}/public/calendar/page?event=ev-jazz-1`).then((r) => r.text());
+      assert.match(html, /<title>Winter Brass Quartet — Riverton Calendar<\/title>/);
+      assert.match(html, /property="og:title" content="Winter Brass Quartet"/);
+      assert.match(html, /property="og:description" content="Sat, Dec 12 · 7:30 pm · Main Hall, 10 River Rd · Free/);
+      assert.match(html, /property="og:url" content="https:\/\/riverton\.example\/\?event=ev-jazz-1"/);
+      assert.match(html, /application\/ld\+json/);
+    } finally {
+      server.close();
+      app.stop?.();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

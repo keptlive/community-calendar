@@ -219,6 +219,23 @@ function createServer(options = {}) {
           c
         ],
     );
+  const fmtDate = (iso) => {
+    try {
+      return new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    } catch {
+      return iso;
+    }
+  };
+  const fmtTime = (t) => {
+    if (!t || !/^\d{2}:\d{2}$/.test(t)) return "";
+    const [h, m] = t.split(":").map(Number);
+    return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`;
+  };
   function eventHeadMarkup(e) {
     const base = site.base_url;
     const siteName = site.name || "Community Calendar";
@@ -238,12 +255,18 @@ function createServer(options = {}) {
           `\n    <meta name="twitter:card" content="summary" />`,
       };
     }
-    const when = e.all_day
-      ? e.date
-      : e.time
-        ? `${e.date} at ${e.time}`
-        : e.date;
-    const parts = [when, e.location, e.description].filter(Boolean);
+    const when = [
+      fmtDate(e.date),
+      e.all_day ? "All day" : fmtTime(e.time),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const parts = [
+      when,
+      e.setting === "online" ? "Online" : e.location,
+      e.cost,
+      e.description,
+    ].filter(Boolean);
     const desc = parts.join(" · ").replace(/\s+/g, " ").trim().slice(0, 220);
     const url = base + "/calendar?event=" + encodeURIComponent(e.id);
     const statusMap = {

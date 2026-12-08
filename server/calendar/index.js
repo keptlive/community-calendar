@@ -2125,6 +2125,197 @@ function createCalendar(options = {}) {
       closest: { results: list.map((x) => x.r), events: list.map((x) => pub(x.e)) },
     };
   }
+  const escHtml = (s) =>
+    String(s ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+          c
+        ],
+    );
+  const fmtEventDate = (iso) => {
+    try {
+      return new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    } catch {
+      return iso;
+    }
+  };
+  const fmtEventTime = (t) => {
+    if (!t || !/^\d{2}:\d{2}$/.test(t)) return "";
+    const [h, m] = t.split(":").map(Number);
+    return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`;
+  };
+  function renderEventPage(html, eventId, pagePath = "/calendar") {
+    const e = eventId ? get(eventId) : null;
+    const base = site.base_url;
+    const siteName = site.name || "Community Calendar";
+    const cleanPath = pagePath === "/" ? "/" : "/calendar";
+    let title = siteName,
+      desc = site.short_name
+        ? `Find something to do in ${site.short_name}. Community events, school dates, registration reminders and plans with friends.`
+        : "Find something to do nearby. Community events, school dates, registration reminders and plans with friends.",
+      extra =
+        `\n    <meta property="og:type" content="website" />` +
+        `\n    <meta property="og:site_name" content="${escHtml(siteName)}" />` +
+        `\n    <meta property="og:title" content="${escHtml(siteName)}" />` +
+        `\n    <meta property="og:description" content="${escHtml(desc)}" />` +
+        `\n    <meta property="og:url" content="${escHtml(base + cleanPath)}" />` +
+        `\n    <meta name="twitter:card" content="summary" />`;
+    if (e) {
+      const when = [
+        fmtEventDate(e.date),
+        e.all_day ? "All day" : fmtEventTime(e.time),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const parts = [
+        when,
+        e.setting === "online" ? "Online" : e.location,
+        e.cost,
+        e.description,
+      ].filter(Boolean);
+      desc = parts.join(" · ").replace(/\s+/g, " ").trim().slice(0, 220);
+      title = `${e.title} — ${siteName}`;
+      const url = base + cleanPath + "?event=" + encodeURIComponent(e.id);
+      const statusMap = {
+        canceled: "https://schema.org/EventCancelled",
+        postponed: "https://schema.org/EventPostponed",
+        scheduled: "https://schema.org/EventScheduled",
+      };
+      const modeMap = {
+        online: "https://schema.org/OnlineEventAttendanceMode",
+        hybrid: "https://schema.org/MixedEventAttendanceMode",
+      };
+      const ld = {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        name: e.title,
+        startDate: e.time ? `${e.date}T${e.time}` : e.date,
+        ...(e.end_date || e.end_time
+          ? {
+              endDate: e.end_time
+                ? `${e.end_date || e.date}T${e.end_time}`
+                : e.end_date,
+            }
+          : {}),
+        eventStatus: statusMap[e.status] || statusMap.scheduled,
+        eventAttendanceMode:
+          modeMap[e.setting] || "https://schema.org/OfflineEventAttendanceMode",
+        ...(e.location ? { location: { "@type": "Place", name: e.location } } : {}),
+        ...(e.source ? { organizer: { "@type": "Organization", name: e.source } } : {}),
+        ...(e.description ? { description: e.description.slice(0, 500) } : {}),
+        url,
+      };
+      const ldJson = JSON.stringify(ld).replace(/</g, "\\u003c");
+      extra =
+        `\n    <link rel="canonical" href="${escHtml(url)}" />` +
+        `\n    <meta property="og:type" content="article" />` +
+        `\n    <meta property="og:site_name" content="${escHtml(siteName)}" />` +
+        `\n    <meta property="og:title" content="${escHtml(e.title)}" />` +
+        `\n    <meta property="og:description" content="${escHtml(desc)}" />` +
+        `\n    <meta property="og:url" content="${escHtml(url)}" />` +
+        `\n    <meta name="twitter:card" content="summary" />` +
+        `\n    <meta name="twitter:title" content="${escHtml(e.title)}" />` +
+        `\n    <meta name="twitter:description" content="${escHtml(desc)}" />` +
+        `\n    <script type="application/ld+json">${ldJson}</script>`;
+    }
+    return html
+      .replace(/<title>[^<]*<\/title>/, `<title>${escHtml(title)}</title>`)
+      .replace(
+        /<meta\s+name="description"[\s\S]*?\/>/,
+        `<meta name="description" content="${escHtml(desc)}" />${extra}`,
+      );
+  }
+  const weatherState = { forecastUrl: "", data: null, fetchedAt: 0, inflight: null };
+  function weatherIcon(short) {
+    const s = String(short || "").toLowerCase();
+    if (/thunder|t-storm|lightning/.test(s)) return "storm";
+    if (/snow|sleet|flurr|blizzard|ice|freez/.test(s)) return "snow";
+    if (/rain|shower|drizzle/.test(s)) return "rain";
+    if (/fog|mist|haze/.test(s)) return "fog";
+    if (/partly|mostly sunny|mostly clear/.test(s)) return "partly";
+    if (/cloud|overcast/.test(s)) return "cloud";
+    return "sun";
+  }
+  async function getWeather() {
+    const w = site.weather;
+    if (!w || !Number.isFinite(Number(w.lat)) || !Number.isFinite(Number(w.lon)))
+      return { enabled: false, days: {} };
+    const TTL = 3 * 60 * 60 * 1000;
+    if (weatherState.data && Date.now() - weatherState.fetchedAt < TTL)
+      return weatherState.data;
+    if (weatherState.inflight) return weatherState.inflight;
+    weatherState.inflight = (async () => {
+      try {
+        const headers = {
+          "User-Agent": site.user_agent || "CommunityCalendar/1.0",
+          Accept: "application/geo+json",
+        };
+        if (!weatherState.forecastUrl) {
+          const lat = Number(w.lat).toFixed(4),
+            lon = Number(w.lon).toFixed(4);
+          const pr = await fetch(`https://api.weather.gov/points/${lat},${lon}`, {
+            headers,
+            signal: AbortSignal.timeout(6000),
+          });
+          if (!pr.ok) throw new Error("points " + pr.status);
+          const pj = await pr.json();
+          weatherState.forecastUrl = pj?.properties?.forecast || "";
+        }
+        if (!weatherState.forecastUrl) throw new Error("no forecast url");
+        const fr = await fetch(weatherState.forecastUrl, {
+          headers,
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!fr.ok) throw new Error("forecast " + fr.status);
+        const fj = await fr.json();
+        const days = {};
+        for (const p of fj?.properties?.periods || []) {
+          const d = String(p.startTime || "").slice(0, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+          const precip = Number(p.probabilityOfPrecipitation?.value) || 0;
+          if (!days[d] || p.isDaytime) {
+            days[d] = {
+              temp: Number(p.temperature),
+              unit: p.temperatureUnit || "F",
+              short: String(p.shortForecast || ""),
+              icon: weatherIcon(p.shortForecast),
+              precip: Math.max(precip, days[d]?.precip || 0),
+              daytime: !!p.isDaytime,
+            };
+          } else if (precip > (days[d].precip || 0)) {
+            days[d].precip = precip;
+          }
+        }
+        weatherState.data = {
+          enabled: true,
+          days,
+          fetched_at: new Date().toISOString(),
+          attribution: "National Weather Service",
+        };
+        weatherState.fetchedAt = Date.now();
+        return weatherState.data;
+      } catch {
+        return weatherState.data || { enabled: true, days: {}, unavailable: true };
+      } finally {
+        weatherState.inflight = null;
+      }
+    })();
+    return weatherState.inflight;
+  }
+  const PAGE_HTML_FILE = path.join(__dirname, "../../web/calendar/index.html");
+  let pageHtmlCache = "";
+  function loadPageHtml() {
+    if (!pageHtmlCache && fs.existsSync(PAGE_HTML_FILE))
+      pageHtmlCache = fs.readFileSync(PAGE_HTML_FILE, "utf8");
+    return pageHtmlCache;
+  }
+
   async function handle(req, res) {
     const u = new URL(req.url, "http://localhost");
     if (!u.pathname.startsWith(API)) return false;
@@ -2150,6 +2341,37 @@ function createCalendar(options = {}) {
       const route = u.pathname.slice(API.length),
         isRead = req.method === "GET" || req.method === "HEAD",
         ip = options.clientIp?.(req) || req.socket.remoteAddress || "unknown";
+      if (isRead && route === "weather") {
+        const data = await getWeather();
+        const body = JSON.stringify(data);
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=1800",
+          "X-Content-Type-Options": "nosniff",
+        });
+        res.end(req.method === "HEAD" ? "" : body);
+        return true;
+      }
+      if (isRead && route === "page") {
+        const html = loadPageHtml();
+        if (!html) {
+          json(res, 404, { error: "Page template not found." });
+          return true;
+        }
+        const eventId = u.searchParams.get("event") || "";
+        const pagePath =
+          u.searchParams.get("path") === "/" || site.home_url === "/"
+            ? "/"
+            : "/calendar";
+        const body = renderEventPage(html, eventId, pagePath);
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-cache",
+          "X-Content-Type-Options": "nosniff",
+        });
+        res.end(req.method === "HEAD" ? "" : body);
+        return true;
+      }
       if (isRead && (route === "site" || route === "site.js")) {
         // Site wording and settings for the page. site.js is loaded by a
         // script tag so the page has them before it draws anything.
@@ -2888,6 +3110,8 @@ function createCalendar(options = {}) {
     tellOperator,
     all,
     get,
+    renderEventPage,
+    getWeather,
     state,
     pub,
     digestEvents,

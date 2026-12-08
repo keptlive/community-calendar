@@ -152,7 +152,8 @@ function matcher(q = {}) {
     indoors = get("indoors"),
     dropin = get("dropin"),
     kids = get("kids"),
-    adults = get("adults");
+    adults = get("adults"),
+    seniors = get("seniors");
   const said = get("age"),
     hasAge = said !== null && said !== undefined && said !== "",
     age = +said;
@@ -190,6 +191,13 @@ function matcher(q = {}) {
         (e.age_max !== null && e.age_max !== undefined && e.age_max >= 18) ||
         (e.age_min != null && e.age_min >= 18)
       )
+    )
+      return false;
+    if (
+      seniors &&
+      !/senior|older adult|55\+|60\+|62\+|65\+|retiree/.test(ages) &&
+      !(Array.isArray(e.audience_tags) && e.audience_tags.includes("seniors")) &&
+      !(e.age_min != null && e.age_min >= 55)
     )
       return false;
     if (hasAge) {

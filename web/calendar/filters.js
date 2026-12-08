@@ -8,7 +8,7 @@
 // and the server can be checked against each other. The parameters are
 // documented in docs/api.md, "Links to the calendar page".
 (function (root) {
-  const QUICK = ["free", "kids", "adults", "indoors", "dropin"];
+  const QUICK = ["free", "kids", "adults", "seniors", "indoors", "dropin"];
   // The category that starts hidden on the page: school-day notices
   // ("Include school-day notices"). See schoolDates for when they show.
   const SCHOOLS = "schools";
@@ -129,8 +129,14 @@
       s = blank();
     s.q = String(p.get("q") || "").slice(0, 160);
     const view = String(p.get("view") || "").toLowerCase();
-    if (view === "weekend" || view === "today") s.range = view;
-    else if (view === "month") s.layout = "month";
+    if (
+      view === "weekend" ||
+      view === "today" ||
+      view === "tonight" ||
+      view === "tomorrow"
+    )
+      s.range = view;
+    else if (view === "month" || view === "places") s.layout = view;
     const section = String(p.get("section") || "").toLowerCase();
     if (SECTIONS.includes(section)) s.view = section;
     const month = String(p.get("month") || "");
@@ -222,6 +228,13 @@
       !/adult|senior|everyone|all ages/.test(ages) &&
       !(e.age_max != null && e.age_max >= 18) &&
       !(e.age_min != null && e.age_min >= 18)
+    )
+      return false;
+    if (
+      q.seniors &&
+      !/senior|older adult|55\+|60\+|62\+|65\+|retiree/.test(ages) &&
+      !(Array.isArray(e.audience_tags) && e.audience_tags.includes("seniors")) &&
+      !(e.age_min != null && e.age_min >= 55)
     )
       return false;
     if (q.age != null && q.age !== "") {
@@ -348,8 +361,15 @@
     const q = String(s.q || "").trim();
     if (q) out.push(["q", q.slice(0, 160)]);
     if (SECTIONS.includes(s.view)) out.push(["section", s.view]);
-    if (s.layout === "month") out.push(["view", "month"]);
-    else if (s.range === "weekend" || s.range === "today") out.push(["view", s.range]);
+    if (s.layout === "month" || s.layout === "places")
+      out.push(["view", s.layout]);
+    else if (
+      s.range === "weekend" ||
+      s.range === "today" ||
+      s.range === "tonight" ||
+      s.range === "tomorrow"
+    )
+      out.push(["view", s.range]);
     if (s.date) out.push(["date", s.date]);
     else if (s.month && s.month !== ctx.month) out.push(["month", s.month]);
     if (s.age !== "" && s.age != null) out.push(["age", String(s.age)]);
