@@ -612,3 +612,58 @@ test("rich OG event previews, weather flag, and tonight/tomorrow/seniors/places 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("refresh drops cached duplicates listed in incoming merged_ids", async () => {
+  const { createCalendar } = require("../server/calendar");
+  const dir = makeDir([
+    {
+      id: "venue-show",
+      source: "Maple PAC",
+      source_key: "maple_pac",
+      title: "Holiday in Vegas: Viva Las Retro",
+      date: "2026-12-11",
+      time: "19:30",
+      location: "Maple PAC, 480 N Bedford Rd",
+    },
+    {
+      id: "agg-show",
+      source: "Regional Live Music",
+      source_key: "regional_music",
+      title: "Viva Las Retro at Maple PAC",
+      date: "2026-12-11",
+      time: "19:30",
+      location: "Maple PAC, 480 N Bedford Rd",
+    },
+  ]);
+  try {
+    const app = createCalendar({ dir, collect: false });
+    await app.refresh({ enrich: false });
+    assert.equal(app.all().length, 2);
+
+    // Next pipeline write collapses agg-show into venue-show via merged_ids.
+    fs.writeFileSync(
+      path.join(dir, "pipeline-events.json"),
+      JSON.stringify([
+        {
+          id: "venue-show",
+          source: "Maple PAC",
+          source_key: "maple_pac",
+          title: "Holiday in Vegas: Viva Las Retro",
+          date: "2026-12-11",
+          time: "19:30",
+          location: "Maple PAC, 480 N Bedford Rd",
+          also_listed_by: ["Regional Live Music"],
+          merged_ids: ["agg-show"],
+        },
+      ]),
+    );
+    await app.refresh({ enrich: false });
+    assert.deepEqual(
+      app.all().map((e) => e.id),
+      ["venue-show"],
+    );
+    app.stop?.();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -457,7 +457,15 @@ function createCalendar(options = {}) {
           options.feed ? [] : sourceStatuses()._forgotten || [],
         );
         const now = new Date().toISOString(),
-          incoming = new Set(data.map((e) => String(e.id)));
+          incoming = new Set(data.map((e) => String(e.id))),
+          // Listings intentionally collapsed into another source by the
+          // collector's cross-source deduplicator leave the cache cleanly
+          // instead of staying behind as "Not in the latest source feed".
+          merged = new Set(
+            data.flatMap((e) =>
+              Array.isArray(e.merged_ids) ? e.merged_ids.map(String) : [],
+            ),
+          );
         // A meetings feed's good read is its whole list (docs/meetings.md):
         // a listing of such a source dated after today that the collector's
         // file no longer has was removed there (withdrawn, deleted, or a
@@ -471,6 +479,7 @@ function createCalendar(options = {}) {
           .filter(
             (e) =>
               !incoming.has(String(e.id)) &&
+              !merged.has(String(e.id)) &&
               !forgotten.has(e.source_key) &&
               e.date >= L.addDays(L.day(), -90) &&
               !(e.date > today && ("feed_id" in e || feeds.has(e.source_key))),

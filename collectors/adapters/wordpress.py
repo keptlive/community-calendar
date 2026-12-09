@@ -290,3 +290,165 @@ def _page_description(html):
     meta = re.search(r'<meta[^>]+property="og:description"[^>]+content="([^"]*)"', html, re.I) or \
         re.search(r'<meta[^>]+content="([^"]*)"[^>]+property="og:description"', html, re.I)
     return meta.group(1) if meta else ""
+
+
+@adapter("geodir_api", requires=("url",))
+def geodir_api(ctx):
+    """WordPress GeoDirectory Events REST API (``/wp-json/geodir/v2/events``).
+
+    Settings: ``url`` (the site's page or REST endpoint), optional ``towns``
+    (list of city names to keep, case-insensitive), optional ``states``
+    (list of state/region names), optional ``max_pages`` (default 5).
+    """
+    src = ctx.src
+    base = src["url"]
+    endpoint = base if "/wp-json/geodir/" in base else _origin(base) + "/wp-json/geodir/v2/events"
+    towns = {str(t).strip().lower() for t in (src.get("towns") or []) if str(t).strip()}
+    states = {str(s).strip().lower() for s in (src.get("states") or []) if str(s).strip()}
+    max_pages = max(1, min(int(src.get("max_pages") or 5), 10))
+    events, seen = [], set()
+    for page in range(1, max_pages + 1):
+        sep = "&" if "?" in endpoint else "?"
+        reply = ctx.get(f"{endpoint}{sep}per_page=100&page={page}", timeout=20, optional=page > 1)
+        if reply.status_code != 200:
+            if page == 1:
+                reply.raise_for_status()
+            break
+        items = reply.json()
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            city = str(item.get("city") or "").strip()
+            region = str(item.get("region") or "").strip()
+            if towns and city.lower() not in towns:
+                continue
+            if states and region and region.lower() not in states:
+                continue
+            raw_title = item.get("title")
+            title = clean(raw_title.get("rendered") if isinstance(raw_title, dict) else raw_title)
+            if not title:
+                continue
+            dates = item.get("event_dates") if isinstance(item.get("event_dates"), dict) else {}
+            start_date = str(dates.get("start_date") or "").strip()[:10]
+            if not re.match(r"^\d{4}-\d{2}-\d{2}$", start_date):
+                continue
+            end_date = str(dates.get("end_date") or "").strip()[:10]
+            all_day = bool(dates.get("all_day"))
+            start_time = "" if all_day else str(dates.get("start_time") or "").strip()[:5]
+            end_time = "" if all_day else str(dates.get("end_time") or "").strip()[:5]
+            link = str(item.get("link") or "").strip()
+            uid = str(item.get("id") or link or f"{title}:{start_date}:{start_time}")
+            if uid in seen:
+                continue
+            seen.add(uid)
+            # If the listing uses "<Show> at <Venue>", extract the venue name
+            # so location carries both venue name and street address.
+            venue_m = re.search(r"\s+at\s+([^–—|]{2,80})$", title, re.I)
+            venue_name = venue_m.group(1).strip() if venue_m else ""
+            street = str(item.get("street") or "").strip()
+            loc_parts = []
+            if venue_name:
+                loc_parts.append(venue_name)
+            if street and street.lower() not in venue_name.lower():
+                loc_parts.append(street)
+            if city:
+                loc_parts.append(city)
+            if region:
+                loc_parts.append(region)
+            location = ", ".join(loc_parts)
+            raw_desc = item.get("content")
+            desc = raw_desc.get("rendered") if isinstance(raw_desc, dict) else (raw_desc or "")
+            raw_cats = item.get("event_category") or []
+            tags = []
+            if isinstance(raw_cats, list):
+                for c in raw_cats:
+                    name = c.get("name") if isinstance(c, dict) else str(c or "")
+                    name = clean(name)
+                    if name and not name.isdigit():
+                        tags.append(name)
+            events.append(ctx.event(
+                title,
+                date=start_date,
+                end_date=end_date if end_date and end_date != start_date else "",
+                time=start_time,
+                end_time=end_time,
+                all_day=all_day,
+                location=location,
+                description=desc,
+                url=link or src["url"],
+                source_id=uid,
+                tags=tags,
+            ))
+        if len(items) < 100:
+            break
+    ctx.log(f"GeoDirectory API: {len(events)} events")
+    return events
+
+
+@adapter("r34ics_calendar", requires=("url",))
+def r34ics_calendar(ctx):
+    """WordPress 'ICS Calendar' / 'ICS Calendar Pro' AJAX FullCalendar embed.
+
+    Fetches the calendar page once for ``r34ics_nonce`` and ``data-args``,
+    then makes one ``admin-ajax.php`` request to read the rendered
+    FullCalendar ``events: [...]`` JSON. Settings: ``url``.
+    """
+    src = ctx.src
+    page = ctx.get(src["url"], timeout=20)
+    page.raise_for_status()
+    nonce_m = re.search(r'"r34ics_nonce"\s*:\s*"([^"]+)"', page.text)
+    args_m = re.search(r'data-args="([^"]+)"', page.text)
+    if not nonce_m or not args_m:
+        raise ValueError("ICS Calendar Pro nonce/args not found on page")
+    reply = ctx.post(
+        _origin(src["url"]) + "/wp-admin/admin-ajax.php",
+        data={
+            "action": "r34ics_ajax",
+            "r34ics_nonce": nonce_m.group(1),
+            "subaction": "display_calendar",
+            "args": args_m.group(1),
+        },
+        timeout=25,
+    )
+    reply.raise_for_status()
+    ev_m = re.search(r"events\s*:\s*(\[\s*\{.*?\}\s*\])", reply.text, re.S)
+    if not ev_m:
+        ctx.nothing_listed()
+        return []
+    raw_events = json.loads(ev_m.group(1))
+    events = []
+    for item in raw_events:
+        if not isinstance(item, dict):
+            continue
+        title = clean(item.get("title") or "")
+        start = str(item.get("start") or "").strip()
+        if not title or len(start) < 10 or not re.match(r"^\d{4}-\d{2}-\d{2}", start):
+            continue
+        date = start[:10]
+        end = str(item.get("end") or "").strip()
+        all_day = bool(item.get("allDay")) or (len(start) == 10) or (
+            start[11:16] == "00:00" and (not end or end[11:16] == "00:00")
+        )
+        time = "" if all_day else start[11:16]
+        end_time = "" if (all_day or len(end) < 16) else end[11:16]
+        end_date = end[:10] if (len(end) >= 10 and end[:10] != date and not all_day) else ""
+        props = item.get("extendedProps") if isinstance(item.get("extendedProps"), dict) else {}
+        desc = clean(item.get("description") or props.get("description") or "")
+        location = clean(item.get("location") or props.get("location") or "")
+        link = str(item.get("url") or props.get("url") or src["url"]).strip()
+        events.append(ctx.event(
+            title,
+            date=date,
+            end_date=end_date,
+            time=time,
+            end_time=end_time,
+            all_day=all_day,
+            location=location,
+            description=desc,
+            url=link,
+            source_id=str(item.get("id") or f"{date}:{time}:{title[:40]}"),
+        ))
+    ctx.log(f"ICS Calendar Pro: {len(events)} events")
+    return events

@@ -451,6 +451,36 @@ def _norm_title(title):
     return re.sub(r"[^a-z0-9]+", " ", str(title or "").lower()).strip()
 
 
+def _core_title(title):
+    """Strip aggregator 'at <Venue>' suffixes and leading category labels
+    (e.g. 'TRIVIA: ...', 'Live Music: ...') for cross-source dedupe."""
+    raw = str(title or "").strip()
+    raw = re.sub(r"\s+(?:at|@)\s+[^–—|]{2,80}$", "", raw, flags=re.I)
+    norm = _norm_title(raw)
+    norm = re.sub(
+        r"^(?:theme\s+trivia|trivia|live\s+music|music|concert|show|event)\s+",
+        "",
+        norm,
+    ).strip()
+    return norm or _norm_title(title)
+
+
+def _street_key(location):
+    """Normalized street number + primary street word (e.g. '201 division',
+    '130 grand') so venue-first and address-first strings match cleanly."""
+    text = str(location or "").lower()
+    m = re.search(
+        r"\b(\d{1,5})\s+(?:(?:n|s|e|w|north|south|east|west)\.?\s+)?([a-z0-9]{3,})\b",
+        text,
+    )
+    if not m:
+        return ""
+    num, word = m.group(1), m.group(2)
+    if word in {"am", "pm", "floor", "fl", "st", "nd", "rd", "th", "suite", "ste", "room", "rm"}:
+        return ""
+    return f"{num} {word}"
+
+
 def _norm_clock(event):
     if event.get("all_day"):
         return "all-day"
@@ -485,12 +515,15 @@ def _place_words(location):
 
 
 def _same_place(a, b):
-    """True when two listings clearly refer to the same venue or share the
-    exact same event URL."""
+    """True when two listings clearly refer to the same venue, share the same
+    street address, or share the exact same absolute event URL."""
     ua = str(a.get("url") or "").strip().rstrip("/").lower()
     ub = str(b.get("url") or "").strip().rstrip("/").lower()
-    if ua and ub and ua == ub:
+    if ua and ub and ua == ub and ua.startswith(("http://", "https://")):
         return True
+    sa, sb = _street_key(a.get("location")), _street_key(b.get("location"))
+    if sa and sb:
+        return sa == sb
     va, vb = _venue_name(a.get("location")), _venue_name(b.get("location"))
     if not va or not vb:
         return False
@@ -516,6 +549,10 @@ def _richness(event):
         if event.get(f):
             score += 1
     if event.get("locality") != "nearby":
+        score += 1
+    # Prefer the venue's own listing over an aggregator's "<Show> at <Venue>"
+    # title when richness is otherwise tied.
+    if not re.search(r"\s+(?:at|@)\s+[^–—|]{2,80}$", str(event.get("title") or ""), re.I):
         score += 1
     return score
 
@@ -548,51 +585,87 @@ def dedupe_same_source(events):
     return [ev for idx, ev in enumerate(events) if idx not in dropped]
 
 
+def _title_words(text):
+    stop = {
+        "the", "and", "for", "with", "from", "into", "this", "that", "your",
+        "event", "events", "show", "night", "live", "music", "concert",
+        "annual", "community", "special", "starring", "featuring", "presents",
+        "hosted", "series", "club", "group", "meeting", "class", "workshop",
+        "party", "celebration", "festival", "holiday", "winter", "spring",
+        "summer", "fall", "autumn", "open", "free", "day", "evening",
+    }
+    return {w for w in re.findall(r"[a-z0-9]{3,}", text) if w not in stop}
+
+
+def _titles_match(title_a, core_a, title_b, core_b):
+    # A closure notice ("Closed Early for ...") must not collapse a real event
+    # on the same holiday ("New Year's Eve ...").
+    closed_a = bool(re.match(r"^(?:closed|closing)\b", title_a))
+    closed_b = bool(re.match(r"^(?:closed|closing)\b", title_b))
+    if closed_a != closed_b:
+        return False
+    if title_a == title_b or (core_a and core_a == core_b and len(core_a) >= 6):
+        return True
+    if min(len(title_a), len(title_b)) >= 14 and (title_a in title_b or title_b in title_a):
+        return True
+    if min(len(core_a), len(core_b)) >= 8 and (core_a in core_b or core_b in core_a):
+        return True
+    wa, wb = _title_words(core_a), _title_words(core_b)
+    if not wa or not wb:
+        return False
+    shared = wa & wb
+    return len(shared) >= 3 or (len(shared) >= 2 and len(shared) * 2 >= min(len(wa), len(wb)) and min(len(wa), len(wb)) <= 4)
+
+
 def dedupe_cross_source(events):
     """Collapse duplicate events listed by two different sources on the same
     date, same time, AND same venue (or identical event URL), keeping the
-    richer listing and noting ``also_listed_by``. Same-source listings and
-    same-titled events at different venues are never collapsed."""
+    richer listing and noting ``also_listed_by`` and ``merged_ids``.
+    Same-source listings and same-titled events at different venues are never
+    collapsed."""
     groups = {}
     for idx, ev in enumerate(events):
         date = str(ev.get("date") or "")
         title = _norm_title(ev.get("title"))
-        if not date or len(title) < 8:
+        core = _core_title(ev.get("title"))
+        if not date or len(title) < 6:
             continue
         key = (date, _norm_clock(ev))
-        groups.setdefault(key, []).append((idx, title, ev))
+        groups.setdefault(key, []).append((idx, title, core, ev))
     dropped = set()
     also = {}
+    merged = {}
     for items in groups.values():
         if len(items) < 2:
             continue
         # Compare pairs from different sources only.
         for i in range(len(items)):
-            idx_a, title_a, a = items[i]
+            idx_a, title_a, core_a, a = items[i]
             if idx_a in dropped:
                 continue
             for j in range(i + 1, len(items)):
-                idx_b, title_b, b = items[j]
+                idx_b, title_b, core_b, b = items[j]
                 if idx_b in dropped or a.get("source_key") == b.get("source_key"):
                     continue
-                same_title = title_a == title_b or (
-                    min(len(title_a), len(title_b)) >= 14
-                    and (title_a in title_b or title_b in title_a)
-                )
-                if not same_title or not _same_place(a, b):
+                if not _titles_match(title_a, core_a, title_b, core_b) or not _same_place(a, b):
                     continue
                 # Keep the richer event (tie-break: keep earlier/existing).
                 if _richness(b) > _richness(a):
                     winner, loser = idx_b, idx_a
-                    loser_name = a.get("source") or a.get("source_key")
+                    loser_ev = a
                 else:
                     winner, loser = idx_a, idx_b
-                    loser_name = b.get("source") or b.get("source_key")
+                    loser_ev = b
+                loser_name = loser_ev.get("source") or loser_ev.get("source_key")
                 dropped.add(loser)
                 if loser_name:
                     also.setdefault(winner, [])
                     if loser_name not in also[winner]:
                         also[winner].append(loser_name)
+                bucket = merged.setdefault(winner, [])
+                for mid in [loser_ev.get("id"), *(loser_ev.get("merged_ids") or ())]:
+                    if mid and mid not in bucket:
+                        bucket.append(mid)
                 if winner == idx_b:
                     break
     if not dropped:
@@ -601,8 +674,21 @@ def dedupe_cross_source(events):
     for idx, ev in enumerate(events):
         if idx in dropped:
             continue
-        if idx in also:
-            ev = {**ev, "also_listed_by": also[idx]}
+        if idx in also or idx in merged:
+            extra = {}
+            if idx in also:
+                prev_also = list(ev.get("also_listed_by") or [])
+                for name in also[idx]:
+                    if name not in prev_also:
+                        prev_also.append(name)
+                extra["also_listed_by"] = prev_also
+            if idx in merged:
+                prev_merged = list(ev.get("merged_ids") or [])
+                for mid in merged[idx]:
+                    if mid not in prev_merged:
+                        prev_merged.append(mid)
+                extra["merged_ids"] = prev_merged
+            ev = {**ev, **extra}
         out.append(ev)
     return out
 
