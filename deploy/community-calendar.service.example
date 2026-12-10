@@ -24,7 +24,7 @@ Environment=CALENDAR_TRUST_PROXY=1
 # Photo reader (optional, see docs/photo-pipeline.md):
 #Environment=CALENDAR_OCR_PYTHON=/usr/bin/python3
 #Environment=CALENDAR_LOCAL_MODEL_URL=http://127.0.0.1:8098
-# Firecrawl sources (optional, see docs/data-sources.md). Keep keys in a
+# Firecrawl or Browserbase sources (optional, see docs/data-sources.md). Keep keys in a
 # root-only file rather than in this unit:
 #EnvironmentFile=/etc/community-calendar/secrets.env
 
