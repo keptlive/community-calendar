@@ -1,0 +1,4 @@
+# Optional: only needed by sources with "fetch": "browserbase".
+# Browserbase supplies Chromium, so do not run `playwright install`.
+-r requirements.txt
+playwright>=1.45,<2

@@ -186,6 +186,8 @@ address.
 |---|---|
 | `FIRECRAWL_API_KEY` | Key for Firecrawl sources. |
 | `FIRECRAWL_API_URL` | Address of a self-hosted Firecrawl. Default `https://api.firecrawl.dev`. |
+| `BROWSERBASE_API_KEY` | Key for sources with `"fetch": "browserbase"`. Requires the optional Browserbase dependencies. |
+| `BROWSERBASE_PROJECT_ID` | Browserbase project to use for those sources. See [Browserbase](data-sources.md#browserbase). |
 | `CALENDAR_PLUGINS` | Extra folders of parser plugins, separated like `PATH`. |
 | `CALENDAR_TIMEZONE`, `CALENDAR_USER_AGENT` | Override the site config. The server sets both when it starts the collector. |
 | any name used as `${NAME}` in a `json` source's `headers` | Keys for other services. |

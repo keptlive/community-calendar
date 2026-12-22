@@ -7,12 +7,14 @@ a response with ``status_code``, ``ok``, ``text``, ``json()`` and
 ``direct``     plain HTTP from this machine (the default)
 ``firecrawl``  the page is fetched and rendered by Firecrawl, for sites that
                need JavaScript or turn away simple clients
+``browserbase`` a fresh Browserbase browser renders the page (optional)
 
 Pick one per source with ``"fetch": "firecrawl"``. To add another service,
 subclass ``Fetcher``, implement ``get``, and add it to ``FETCHERS``.
 """
 import json
 import os
+from urllib.parse import quote, urlsplit
 
 import requests
 
@@ -148,7 +150,186 @@ class FirecrawlFetcher(Fetcher):
         return Page(status, data.get("rawHtml") or data.get("html") or "", url)
 
 
-FETCHERS = {"direct": DirectFetcher, "firecrawl": FirecrawlFetcher}
+class BrowserbaseFetcher(Fetcher):
+    """Render public HTML in Browserbase, without bypassing source holds.
+
+    Needs BROWSERBASE_API_KEY, BROWSERBASE_PROJECT_ID and the optional
+    collectors/requirements-browserbase.txt dependencies. No local browser
+    download is needed. Each GET creates and releases its own session.
+
+    ``browserbase`` options: ``wait_selector`` (an element to wait for),
+    ``wait_ms`` (0..5000, default 0), ``timeout_ms`` (1000..20000, default
+    20000). Redirects belong to Context, not to the remote browser.
+    """
+    name = "browserbase"
+    API = "https://api.browserbase.com/v1/sessions"
+
+    def __init__(self, src, user_agent):
+        super().__init__(src, user_agent)
+        self.options = src.get("browserbase") or {}
+        if not isinstance(self.options, dict):
+            raise ValueError("browserbase must be an object of settings.")
+        self.wait_ms = self._number("wait_ms", 0, 0, 5000)
+        self.timeout_ms = self._number("timeout_ms", 20000, 1000, 20000)
+        self.selector = self.options.get("wait_selector", "")
+        if not isinstance(self.selector, str):
+            raise ValueError("browserbase.wait_selector must be a string.")
+        self.http = requests.Session()
+
+    def _number(self, name, default, minimum, maximum):
+        value = self.options.get(name, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            raise ValueError(f"browserbase.{name} must be a whole number from {minimum} to {maximum}.")
+        return value
+
+    @staticmethod
+    def _playwright():
+        # Keep the ordinary collector usable without a browser dependency.
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            raise FetchProviderError(
+                "Browserbase needs Playwright. Install collectors/requirements-browserbase.txt.") from None
+        return sync_playwright()
+
+    def get(self, url, **kwargs):
+        key = os.environ.get("BROWSERBASE_API_KEY", "").strip()
+        project = os.environ.get("BROWSERBASE_PROJECT_ID", "").strip()
+        if not key or not project:
+            raise FetchProviderError("Set BROWSERBASE_API_KEY and BROWSERBASE_PROJECT_ID to use Browserbase.")
+        if kwargs.get("headers"):
+            # Browser-wide extra headers also reach embedded third-party
+            # resources. Do not accidentally forward an API key to them.
+            raise FetchProviderError("Browserbase reads public pages; custom request headers are not supported.")
+        if kwargs.get("params"):
+            url = requests.Request("GET", url, params=kwargs["params"]).prepare().url
+        parts = urlsplit(url)
+        if parts.scheme not in ("https", "http") or not parts.hostname or parts.username or parts.password:
+            raise ValueError("Browserbase needs a public HTTP or HTTPS page address.")
+        driver = self._playwright()  # fail before creating a billable session
+        headers = {"X-BB-API-Key": key, "Content-Type": "application/json"}
+        session_id, browser = None, None
+        try:
+            try:
+                reply = self.http.post(self.API, headers=headers, timeout=20, allow_redirects=False,
+                                       json={"projectId": project, "timeout": 120, "keepAlive": False,
+                                             "browserSettings": {"solveCaptchas": False}})
+            except requests.RequestException:
+                raise FetchProviderError("Browserbase could not be reached.") from None
+            if reply.status_code not in (200, 201):
+                raise FetchProviderError(f"Browserbase session request failed (HTTP {reply.status_code}).")
+            try:
+                session = reply.json()
+            except ValueError:
+                raise FetchProviderError("Browserbase sent an unreadable session reply.") from None
+            if not isinstance(session, dict):
+                raise FetchProviderError("Browserbase sent an unreadable session reply.")
+            session_id = session.get("id")
+            if not isinstance(session_id, str) or not session_id:
+                session_id = None
+                raise FetchProviderError("Browserbase returned no session id.")
+            connect_url = session.get("connectUrl")
+            if not isinstance(connect_url, str) or urlsplit(connect_url).scheme != "wss":
+                raise FetchProviderError("Browserbase returned no secure browser connection.")
+            timeout_ms = min(self.timeout_ms, max(1000, int(float(kwargs.get("timeout", 20)) * 1000)))
+            with driver as playwright:
+                try:
+                    browser = playwright.chromium.connect_over_cdp(connect_url, timeout=20000)
+                    return self._read_page(browser, url, timeout_ms)
+                finally:
+                    # Release even after a failed navigation or connection.
+                    # The server-side 120-second timeout also bounds orphaned
+                    # sessions if the collector process itself is killed.
+                    self._release(session_id, headers)
+                    session_id = None
+                    if browser is not None:
+                        try:
+                            browser.close()
+                        except Exception:
+                            pass
+        except FetchProviderError:
+            raise
+        except Exception:
+            # Playwright exceptions can include the CDP URL and its key.
+            raise FetchProviderError("Browserbase could not read the page. Check the session in Browserbase.") from None
+        finally:
+            if session_id:
+                self._release(session_id, headers)
+
+    def _release(self, session_id, headers):
+        try:
+            self.http.post(self.API + "/" + quote(session_id, safe=""), headers=headers,
+                           json={"status": "REQUEST_RELEASE"}, timeout=10, allow_redirects=False)
+        except requests.RequestException:
+            pass  # browser.close and the session timeout remain in effect
+
+    def _read_page(self, browser, url, timeout_ms):
+        context = browser.contexts[0] if browser.contexts else browser.new_context()
+        page = context.new_page()
+        page.set_default_timeout(timeout_ms)
+        cdp = context.new_cdp_session(page)
+        cdp.send("Network.setUserAgentOverride", {"userAgent": self.user_agent})
+        main_frame = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+        stopped = []
+        navigations = []
+        moved_by_script = []
+
+        def response_paused(event):
+            status = event.get("responseStatusCode", 0)
+            is_main = event.get("frameId") == main_frame
+            if is_main and not status and not event.get("responseErrorReason"):
+                if navigations:
+                    # JavaScript and meta-refresh can also navigate. Do not
+                    # let these bypass Context's explicit redirect checks.
+                    moved_by_script.append(True)
+                    cdp.send("Fetch.failRequest", {"requestId": event["requestId"], "errorReason": "Aborted"})
+                    return
+                navigations.append(True)
+            if is_main and status in (301, 302, 303, 307, 308, 401, 403, 429):
+                response_headers = {item["name"].lower(): item["value"]
+                                    for item in event.get("responseHeaders", [])}
+                stopped.append(Page(status, "", url, response_headers))
+                # Stop before Chrome follows a redirect or runs a refusal
+                # page. Context decides whether a redirect may be followed.
+                cdp.send("Fetch.failRequest", {"requestId": event["requestId"], "errorReason": "Aborted"})
+            else:
+                cdp.send("Fetch.continueRequest", {"requestId": event["requestId"]})
+
+        cdp.on("Fetch.requestPaused", response_paused)
+        cdp.send("Fetch.enable", {"patterns": [{"resourceType": "Document", "requestStage": stage}
+                                               for stage in ("Request", "Response")]})
+        try:
+            try:
+                response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            except Exception:
+                if stopped:
+                    return stopped[0]
+                raise
+            if stopped:
+                return stopped[0]
+            if response is None:
+                raise FetchProviderError("Browserbase returned no page response.")
+            # Read a challenge immediately rather than waiting for an event
+            # element that cannot appear. Context will apply its usual hold.
+            from sites import challenge_of
+            html = page.content()
+            if response.status == 200 and not challenge_of(response.headers, html):
+                if self.selector:
+                    page.wait_for_selector(self.selector, state="attached", timeout=timeout_ms)
+                if self.wait_ms:
+                    page.wait_for_timeout(self.wait_ms)
+                html = page.content()
+            if moved_by_script:
+                raise FetchProviderError("The page tried to navigate again. Set the source to its final events address.")
+            return Page(response.status, html, response.url, response.headers)
+        finally:
+            try:
+                page.close()
+            except Exception:
+                pass
+
+
+FETCHERS = {"direct": DirectFetcher, "firecrawl": FirecrawlFetcher, "browserbase": BrowserbaseFetcher}
 
 
 def make_fetcher(src, user_agent):
