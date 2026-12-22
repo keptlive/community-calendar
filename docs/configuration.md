@@ -94,7 +94,7 @@ A setting that cannot be used is left out, and the server prints a warning
 that names it. To check a config before using it:
 
 ```sh
-CALENDAR_TEST_SITES=/path/to/site.json node --test test/town-settings.test.cjs
+CALENDAR_TEST_SITES=/path/to/site.json node --test test/town-settings.test.cjs test/start.test.cjs
 ```
 
 ### Categories

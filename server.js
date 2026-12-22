@@ -607,6 +607,7 @@ function createServer(options = {}) {
     accounts,
     members,
     dir,
+    pagePath,
     start() {
       members?.start();
       calendar.start();
@@ -634,7 +635,7 @@ if (require.main === module) {
     app.calendar.refresh({ enrich: false }).catch(() => {});
     app.start();
     const where = `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`;
-    console.log(`${app.calendar.site.name}: ${where}${pagePath}`);
+    console.log(`${app.calendar.site.name}: ${where}${app.pagePath}`);
     console.log(`Data folder: ${app.dir}`);
     if (development)
       console.log(`Preview mode. Sign in as the test member: ${where}/dev`);
