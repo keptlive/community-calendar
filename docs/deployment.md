@@ -8,7 +8,7 @@ run the calendar inside another application instead, see
 
 | | |
 |---|---|
-| Node.js 22 or newer | the server |
+| Node.js 22.12 or newer | the server |
 | Python 3.10 or newer | the collector |
 | A domain with HTTPS | browsers require it for the camera and for calendar subscriptions |
 | About 200 MB of memory | without the optional photo-reader model |

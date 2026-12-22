@@ -2424,3 +2424,11 @@ test("reader: members' links go before the pass's pages in the queue of two; a s
   // The name lookup has its own limit.
   await assert.rejects(sources.checkLink("https://riverton.example/e/1", { lookup: () => new Promise(() => {}), wait: 20 }), (e) => e.reason === "timeout");
 });
+
+// ------------------------------------------------------------ the HTML parser's own faults
+test("a page with two low surrogates in a row is read, not a crash (parse5 before 8.1.1)", () => {
+  const bad = "\udc00\udc00";
+  assert.match(descriptionText(`Bring a mug &amp; a friend ${bad} to the hall.`), /^Bring a mug & a friend/);
+  const text = "Bring a mug and a friend to the hall for an evening of stories by the fire.";
+  assert.ok(summaryOf(`<main><p>${text}</p><p>${bad}</p></main>`).includes("evening of stories"));
+});
