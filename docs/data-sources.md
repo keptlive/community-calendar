@@ -13,6 +13,7 @@ none of these fit, see [Writing a parser](writing-a-parser.md).
 - [Settings every source can have](#settings-every-source-can-have)
 - [Built-in types](#built-in-types)
 - [Firecrawl](#firecrawl)
+- [Browserbase](#browserbase)
 - [Your own scraper](#your-own-scraper)
 - [Running the collector](#running-the-collector)
 - [What the collector promises](#what-the-collector-promises)
@@ -67,7 +68,7 @@ python3 collectors/collect.py --check
 | `locality` | `local` for your town, `nearby` for neighbors. Visitors see nearby events only when they ask for them. Leave it out for a regional source and each event is filed by its place, using `home_match` and `nearby_match` in the [site config](configuration.md); an event that matches neither counts as local. |
 | `location_default` | Used when an event states no place. Usually the organization's address. |
 | `url` | The page a visitor should open for this source. Most parsers also read it. |
-| `fetch` | `direct` (default) or `firecrawl`. How pages are fetched. See [Firecrawl](#firecrawl). |
+| `fetch` | `direct` (default), `firecrawl` or `browserbase`. How pages are fetched. See [Firecrawl](#firecrawl) and [Browserbase](#browserbase). |
 | `enrich` | `true` (or a pace such as `{"pages": 5, "pause": 10, "per_day": 100, "reread_days": 7}`) when each event has its own page. The server then reads those pages a few at a time, with one pace per site and per family of sites: by default at most 5 requests in any 15 minutes and 100 a day, 10 seconds apart, events within the search window, never-read ones first. What the event page states (title, times, place, description, ages, cost, registration) replaces what the listing gave, but an empty value never wipes the listing's, and a page about another date never moves the listing. Works for LibraryCalendar and any page with schema.org `Event` data; a page without it gives its summary as the description. A refusal (401, 403, 429) pauses page reading on that whole site. See [Descriptions and tags](descriptions.md). |
 | `skip_title_re` | Drop events whose title matches this pattern, e.g. `"private\|staff only"`. |
 | `skip_location_re` | Drop events whose place matches this pattern. |
@@ -337,6 +338,54 @@ How to tell: search the page source for `fsCalendarDate`.
 | `url` | **Required.** The address containing `calendar.aspx`, with the `CID` of the calendars you want. |
 
 Use `"category": "government"` for board and committee meetings.
+
+### `chabad`: Chabad community calendars
+
+Reads the community's `/templates/events.htm` list and featured Upcoming
+Events articles with one `<section>` and `<h2>` per event. The calendar list
+provides Gregorian dates, clock times, descriptions and places. Hebrew
+dates, candle-lighting times and reminder controls are not imported as
+events. The featured article keeps each event's details or registration
+link and description.
+
+```json
+{ "name": "Chabad of Riverton", "type": "chabad",
+  "url": "https://www.chabadriverton.example/templates/events.htm",
+  "fetch": "browserbase", "category": "events", "locality": "nearby" }
+```
+
+| Setting | Meaning |
+|---|---|
+| `url` | **Required.** The community's event listing. Use its canonical address rather than a sharing-service redirect. |
+| `urls` | Optional list of one to four pages to read instead of `url`, for a featured article and the full calendar together. Each page must be readable for the source's result to be accepted. |
+
+Use only the featured article's address to collect its highlighted events.
+Use the full calendar to include classes and the other events it lists.
+The parser reads the window displayed on those pages; it does not invent
+future occurrences of a weekly class or browse every date in the calendar.
+
+A date with a year keeps that year. A featured date without a year must
+include a weekday that agrees with a nearby date. A stale December listing
+is never advanced to the following December just to make it upcoming.
+Unclear dates are reported for review. A pair such as `10:30 AM & 7:00 PM`
+becomes two sessions; `8:30–10:30 PM` stays one event with an end time.
+
+The calendar's export link supplies an occurrence ID when available. Shared
+registration links do not collapse different events or sessions. A listing
+that disappears from the rolling calendar is not canceled.
+
+An article and a calendar entry are combined only when their title, date
+and start time match, their places do not conflict, and there is just one
+possible match. The calendar's occurrence ID and explicit place are kept;
+the article can supply its missing registration link. Differently worded
+titles are kept separate. Choose the pages when first adding the source:
+adding native-calendar coverage to an existing article-only source can
+leave older synthetic records alongside the new ones.
+
+Leave `location_default` unset when events include offsite or online venues.
+The full calendar's explicit place is retained; a featured article with no
+separate venue field keeps its place wording in the description. The parser
+does not assume that every event is held at the organization's address.
 
 ### `meetings`: a civic meetings feed
 
@@ -653,6 +702,80 @@ Under `"firecrawl": { ... }` in the source:
 If Firecrawl itself fails (bad key, no credits, outage), the source is marked
 "failed" and keeps its events. That is different from the organizer's site
 refusing access, which puts the source on hold.
+
+## Browserbase
+
+[Browserbase](https://www.browserbase.com/) runs a remote browser for an
+existing HTML parser. Choose it per source with `"fetch": "browserbase"`;
+the ordinary collector does not need a Browserbase account or Playwright.
+This integration reads public HTML pages with GET. Feed downloads, JSON
+APIs, POST-based parsers and authenticated requests should keep their
+existing fetch method.
+
+Install the optional Python dependency in the collector's environment:
+
+```sh
+.venv/bin/pip install -r collectors/requirements-browserbase.txt
+```
+
+Set `BROWSERBASE_API_KEY` and `BROWSERBASE_PROJECT_ID` in the calendar
+service's environment. Keep them in its private secrets file, as described
+in [Configuration](configuration.md#secrets). No local browser download or
+additional language model is needed.
+
+Add the source to the existing `sources.json` object, keeping the other
+entries. For example:
+
+```json
+"chabad": {
+  "name": "Chabad of Riverton",
+  "type": "chabad",
+  "fetch": "browserbase",
+  "url": "https://www.chabadriverton.example/templates/events.htm",
+  "category": "events",
+  "locality": "nearby"
+}
+```
+
+Then check the settings, preview that source and collect it:
+
+```sh
+.venv/bin/python collectors/collect.py --check
+.venv/bin/python collectors/collect.py --try chabad --json
+.venv/bin/python collectors/collect.py --source chabad
+```
+
+These commands use the same site, source and data settings as the server;
+set `CALENDAR_SITE_CONFIG`, `CALENDAR_SOURCES_FILE` and `CALENDAR_DATA_DIR`
+when those files live elsewhere. The live preview creates Browserbase
+sessions but saves no events. Check its dates, venues and links before the
+collection command. The calendar's existing six-hour collection schedule
+will then refresh the source; no separate cron job is needed.
+
+Optional settings under `"browserbase": { ... }`:
+
+| Setting | Meaning |
+|---|---|
+| `wait_selector` | Wait for a CSS selector after the document loads. Leave it out when the listing is present in the initial document. |
+| `wait_ms` | Extra time for scripts, from 0 to 5,000 milliseconds. Default 0. |
+| `timeout_ms` | Page navigation or element wait limit, from 1,000 to 20,000 milliseconds. Default 20,000, also limited by the parser's request timeout. |
+
+Every page request creates a session and requests its release afterwards,
+including when extraction fails. Sessions also have a two-minute server
+timeout if the collector is interrupted. A source with two pages normally
+uses two sessions per collection; redirects can add more. Browserbase usage
+is billed by that service.
+
+Browserbase errors (such as an invalid key or exhausted allowance) fail the
+source and keep its saved events. A refusal or bot-check page from the
+organizer goes through the collector's existing hold rules. Redirects also
+go through those rules. Switching fetchers does not clear an existing hold.
+The integration does not solve CAPTCHAs or enable proxy or stealth options.
+
+The session lifecycle follows Browserbase's official
+[create-session](https://docs.browserbase.com/reference/api/create-a-session)
+and [release-session](https://docs.browserbase.com/reference/api/update-a-session)
+APIs, with Playwright connected over CDP.
 
 ## Your own scraper
 

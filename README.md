@@ -125,8 +125,9 @@ Each organization is one entry in `config/sources.json`:
 | An iCalendar (`.ics`) feed or a public Google Calendar | `ics`, `ics_recurring` |
 | A WordPress site with The Events Calendar, Events Manager or Modern Events Calendar | `tribe_api`, `events_manager`, `mec` |
 | LibraryCalendar, Finalsite or CivicPlus | `librarycalendar`, `finalsite`, `civicplus` |
+| A Chabad.org community calendar or featured Upcoming Events page | `chabad` |
 | A page with no feed and no pattern | `firecrawl` (Firecrawl reads the page and returns the events) |
-| A page that needs JavaScript or blocks simple clients | any parser plus `"fetch": "firecrawl"` |
+| An HTML page that needs JavaScript | a page parser plus `"fetch": "firecrawl"` or `"fetch": "browserbase"` |
 | A scraper you already run (Playwright, Scrapy, Apify, a script) | `command` or `json` |
 | A fixed weekly schedule and nothing online | `static_weekly` |
 | A meetings feed from an agenda system or a news site (JSON) | `meetings` ([Civic meetings](docs/meetings.md)) |
