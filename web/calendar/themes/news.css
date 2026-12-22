@@ -1,0 +1,328 @@
+/* The "news" theme: a newspaper masthead, navigation and footer round the
+   calendar, with a warm paper palette (site setting page.theme, see
+   docs/configuration.md). A site that wants other colours or faces sets
+   these properties in a stylesheet of its own (page.stylesheets). */
+
+:root {
+  --news-display: "Playfair Display", Georgia, serif;
+  --news-serif: "Source Serif 4", Georgia, serif;
+  --news-sans: "DM Sans", -apple-system, sans-serif;
+  --news-rule-bold: #1a1a1a;
+  --news-ink-secondary: #454545;
+  --news-ink-muted: #888888;
+  --news-ink-faint: #b0b0b0;
+  --news-link: #2c5282;
+  --news-accent: #8b2500;
+  --news-card: #ffffff;
+  --paper: #faf8f5;
+  --white: #ffffff;
+  --ink: #1a1a1a;
+  --green: #8b2500;
+  --sage: #f4f1ec;
+  --line: #d4cfc7;
+  --muted: #666159;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --news-rule-bold: #5c636d;
+    --news-ink-secondary: #c2bcb4;
+    --news-ink-muted: #9a948c;
+    --news-ink-faint: #8b857d;
+    --news-link: #8ab4f8;
+    --news-accent: #ff8a5c;
+    --news-card: #1c1f25;
+    --paper: #14161a;
+    --white: #1c1f25;
+    --ink: #e9e5e0;
+    --green: #9a3a16;
+    --accent: #ff8a5c;
+    --sage: #23272e;
+    --line: #30353c;
+    --muted: #a8a199;
+  }
+}
+:root[data-theme="dark"] {
+  --news-rule-bold: #5c636d;
+  --news-ink-secondary: #c2bcb4;
+  --news-ink-muted: #9a948c;
+  --news-ink-faint: #8b857d;
+  --news-link: #8ab4f8;
+  --news-accent: #ff8a5c;
+  --news-card: #1c1f25;
+  --paper: #14161a;
+  --white: #1c1f25;
+  --ink: #e9e5e0;
+  --green: #9a3a16;
+  --accent: #ff8a5c;
+  --sage: #23272e;
+  --line: #30353c;
+  --muted: #a8a199;
+}
+
+.news {
+  font-family: var(--news-sans);
+}
+.news h1,
+.news h2 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.news .radius-none,
+.news .finder,
+.news .event-card {
+  border-radius: 4px;
+}
+
+/* The calendar's own header and footer stay in the page for its script,
+   out of sight: the theme's take their place. */
+.news > header.masthead,
+.news > footer:not(.news-footer) {
+  display: none;
+}
+
+/* Masthead */
+.news-masthead {
+  position: relative;
+  background: var(--paper);
+  border-bottom: 3px double var(--news-rule-bold);
+  text-align: center;
+  padding: 20px 24px 16px;
+}
+.news-title {
+  margin: 0;
+  font-family: var(--news-display);
+  font-size: clamp(36px, 6vw, 56px);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1;
+}
+.news-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.news-tagline {
+  font-family: var(--news-serif);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--news-ink-secondary);
+  margin-top: 6px;
+}
+.news-sub {
+  font-family: var(--news-sans);
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--news-ink-muted);
+  margin-top: 4px;
+}
+.news-rule {
+  width: 60px;
+  height: 1px;
+  background: var(--line);
+  margin: 8px auto 0;
+}
+.news-theme {
+  position: absolute;
+  top: 15px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-height: 0;
+  padding: 0;
+  color: var(--news-ink-secondary);
+  background: var(--news-card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.news-theme:hover {
+  color: var(--news-accent);
+  border-color: var(--news-accent);
+}
+.news-theme svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.news-theme .ico-light {
+  display: none;
+}
+:root[data-theme="dark"] .news-theme .ico-light {
+  display: block;
+}
+:root[data-theme="dark"] .news-theme .ico-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .news-theme .ico-light {
+    display: block;
+  }
+  :root:not([data-theme="light"]) .news-theme .ico-dark {
+    display: none;
+  }
+}
+
+/* Navigation */
+.news-nav {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.news-nav-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.news-nav-inner::-webkit-scrollbar {
+  display: none;
+}
+.news-nav a {
+  font-family: var(--news-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--news-ink-secondary);
+  padding: 12px 18px;
+  white-space: nowrap;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.news-nav a:hover {
+  color: var(--ink);
+  border-bottom-color: var(--line);
+}
+.news-nav a[aria-current] {
+  color: var(--news-accent);
+  border-bottom-color: var(--news-accent);
+}
+
+.page-links a {
+  color: var(--news-link);
+}
+
+/* Footer */
+.news-footer {
+  display: block;
+  max-width: 1120px;
+  margin: 2rem auto 0;
+  padding: 32px 24px;
+  border-top: 3px double var(--news-rule-bold);
+  background: none;
+  text-align: center;
+  font-family: var(--news-sans);
+  line-height: 1.6;
+}
+.news-footer-brand {
+  font-family: var(--news-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--news-ink-muted);
+  margin-bottom: 6px;
+}
+.news-footer-links {
+  display: block;
+  font-size: 12px;
+  color: var(--news-ink-faint);
+}
+.news-footer a {
+  color: var(--news-ink-muted);
+  font: inherit;
+  text-decoration: none;
+}
+.news-footer a:hover {
+  text-decoration: underline;
+}
+.news-footer-note {
+  display: block;
+  font-size: 11px;
+  color: var(--news-ink-faint);
+  margin-top: 6px;
+}
+.news-related {
+  display: block;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--news-ink-faint);
+}
+.news-related span {
+  margin-right: 8px;
+}
+
+@media (max-width: 800px) {
+  .news-nav-inner {
+    justify-content: flex-start;
+    padding: 0 8px;
+  }
+  .news-nav a {
+    padding: 10px 12px;
+  }
+}
+@media (max-width: 600px) {
+  .news-masthead {
+    padding: 14px 16px 10px;
+  }
+  .news-title {
+    font-size: 28px;
+  }
+  .news-tagline {
+    font-size: 13px;
+  }
+  .news-sub {
+    font-size: 10px;
+  }
+  .news-theme {
+    top: 9px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Dark form fields in neutral greys. */
+:root[data-theme="dark"] .news .search input,
+:root[data-theme="dark"] .news input,
+:root[data-theme="dark"] .news select,
+:root[data-theme="dark"] .news textarea {
+  background: #191c21;
+  border-color: #30353c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .news .search input,
+  :root:not([data-theme="light"]) .news input,
+  :root:not([data-theme="light"]) .news select,
+  :root:not([data-theme="light"]) .news textarea {
+    background: #191c21;
+    border-color: #30353c;
+  }
+}
+
+/* The menu of further sections */
+.news-nav.has-more .news-nav-inner { overflow: visible; position: relative; }
+.news-more { position: relative; display: inline-flex; align-items: center; }
+.news-more > summary { list-style: none; cursor: pointer; padding: 11px 14px; font-size: 13px; font-weight: 600; color: var(--news-ink-secondary); white-space: nowrap; user-select: none; }
+.news-more > summary::-webkit-details-marker { display: none; }
+.news-more > summary:hover, .news-more[open] > summary { color: var(--ink); }
+.news-more-panel { position: absolute; right: 0; top: 100%; min-width: 260px; background: var(--news-card); border: 1px solid var(--line); border-top: 2px solid var(--news-rule-bold); border-radius: 0 0 4px 4px; box-shadow: 0 10px 24px rgba(0,0,0,.14); padding: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; z-index: 250; }
+.news-more-panel a { padding: 8px 10px !important; border: 0 !important; border-radius: 3px; font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; color: var(--news-ink-secondary); }
+.news-more-panel a:hover { background: var(--sage); color: var(--ink); }
+.news-more-panel a.strong { color: var(--news-accent); font-weight: 700; grid-column: 1 / -1; border-top: 1px solid var(--line) !important; margin-top: 4px; padding-top: 9px !important; }
+@media (max-width: 600px) {
+  .news-more { position: static; }
+  .news-more-panel { left: 8px; right: 8px; min-width: 0; }
+}

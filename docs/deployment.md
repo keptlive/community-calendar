@@ -90,6 +90,10 @@ The server already sends a content security policy, `nosniff` and frame
 protection. To keep the calendar out of search engines while you test, add
 `add_header X-Robots-Tag "noindex" always;` to the server block.
 
+When another application owns the domain, set `page_path` and pass on only
+the calendar's own addresses; the last part of `deploy/nginx.conf.example`
+shows them.
+
 ## Accounts
 
 Reading needs no account. Publishing, following and corrections do. There

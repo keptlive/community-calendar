@@ -1994,3 +1994,28 @@ dialog .eyebrow {
   margin-inline-end: 7px;
   vertical-align: 0;
 }
+
+/* Links under the introduction (page.links) and the plain event links
+   (event_links). */
+.page-links {
+  margin: 0.5rem 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.event-links {
+  max-width: 65rem;
+  margin: 2rem auto;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  border-top: 1px solid var(--line);
+}
+.event-links li,
+.event-links p {
+  margin: 0.4rem 0;
+}
+.event-links a {
+  text-decoration: underline;
+}
+.event-links summary {
+  cursor: pointer;
+  font-weight: 600;
+}

@@ -454,7 +454,7 @@ test("the card's meeting links: a row of their own, each named for the meeting f
   const cond = piece('e.category === "government" && ["agenda_url"', " ? `<div class=\"row-actions meeting-links\">");
   const start = src.indexOf('[["agenda_url", "Agenda"]');
   const links = src.slice(start, src.indexOf('.join("")', start) + '.join("")'.length);
-  const row = (e) => vm.runInNewContext(`${helpers}; (${cond}) ? ${links} : ""`, { e });
+  const row = (e) => vm.runInNewContext(`${helpers}; (${cond}) ? ${links} : ""`, { e, SITE: {} });
   const e = { title: "Planning Board Meeting & Public Hearing", date: "2026-12-03", category: "government", agenda_url: "https://agendas.example/pb/1", watch_url: "https://video.example/pb", reporting_url: "https://news.example/story/pb" };
   const html = row(e);
   assert.equal([...html.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]).join(" "), "Agenda Watch Coverage");

@@ -1,0 +1,13 @@
+{
+  "format": "snapshot",
+  "timezone": "America/New_York",
+  "input": "/srv/news-site/community-events.json",
+  "output": "/var/lib/community-calendar",
+  "categories": [
+    { "from": "schools", "title": "\\b(?:recess|no school|dismissal)\\b", "to": "schools" },
+    { "from": "schools", "to": "school-events" },
+    { "from": "community", "to": "events" }
+  ],
+  "location_from_source": ["libraries"],
+  "meeting_url": "https://news.example.org/meetings?committee={committee}"
+}

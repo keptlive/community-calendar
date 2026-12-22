@@ -54,9 +54,10 @@
       timeZone: "UTC",
     });
   const PAGE_PATH =
-    typeof location !== "undefined" && location.pathname === "/"
+    SITE.page_path ||
+    (typeof location !== "undefined" && location.pathname === "/"
       ? "/"
-      : "/calendar";
+      : "/calendar");
   const icsUrl = (e) =>
     e.ics_url || API + "event.ics?id=" + encodeURIComponent(e.id);
   function googleCalendarUrl(e, kind = "event") {
@@ -216,7 +217,9 @@
   // Put the site's name and wording into the page.
   (() => {
     const name = SITE.name || "Community Calendar";
-    document.title = name;
+    // The server's own title and description for the page or the event stay
+    // (page_title, page_description, event_links).
+    if (!SITE.keep_title) document.title = name;
     const set = (key, text) =>
       $$(`[data-site="${key}"]`).forEach((el) => {
         el.textContent = text;
@@ -287,7 +290,7 @@
       document.head.appendChild(s);
     }
     const meta = document.querySelector('meta[name="description"]');
-    if (meta && PLACE)
+    if (meta && PLACE && !SITE.keep_title)
       meta.content = `Find something to do in ${PLACE}. Community events, school dates, registration reminders and plans with friends.`;
   })();
   const quick = {},
@@ -3929,7 +3932,7 @@
   ) {
     window.addEventListener("load", () => {
       navigator.serviceWorker
-        .register(swUrl, { scope: "/calendar" })
+        .register(swUrl, { scope: SITE.page_path || "/calendar" })
         .catch(() => {});
     });
   }

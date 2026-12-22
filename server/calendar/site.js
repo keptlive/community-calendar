@@ -7,6 +7,7 @@ const search = require("../../web/calendar/search.js");
 const tags = require("./tags");
 const meaning = require("./meaning");
 const healing = require("./healing");
+const page = require("./page");
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -20,6 +21,20 @@ const DEFAULTS = {
   region_label: "",
   // Public origin with no trailing slash. Used in links, feeds and emails.
   base_url: "http://localhost:4873",
+  // Where the calendar page is, when it is not /calendar: one part, such as
+  // "/events". For the standalone server.
+  page_path: "",
+  // Title, description and preview image of the calendar page in search
+  // results and shared links. Empty: written from the name.
+  page_title: "",
+  page_description: "",
+  og_image: "",
+  // Plain links to the coming events in the page, each event's details in
+  // its own page, /events-sitemap.xml, and 404 for an event that is gone.
+  event_links: false,
+  // Wording, colours, masthead and footer of the page. See
+  // docs/configuration.md, "The page", and server/calendar/page.js.
+  page: null,
   // IANA time zone for every date and time on the site.
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
   // Wording for the time zone, e.g. "Eastern Time". Derived when empty.
@@ -616,10 +631,18 @@ function loadSite(input, overrides = {}) {
   } catch {
     throw new Error(`Site config: unknown time zone "${site.timezone}".`);
   }
+  if (
+    site.page_path &&
+    (!/^\/[a-z][a-z0-9-]*$/.test(site.page_path) ||
+      ["/public", "/fonts", "/healthz", "/dev"].includes(site.page_path))
+  )
+    throw new Error(
+      `Site config: page_path "${site.page_path}" must be one part, such as "/events".`,
+    );
   site.host = origin.hostname;
   site.timezone_label = site.timezone_label || timezoneLabel(site.timezone);
   site.user_agent =
-    site.user_agent || `CommunityCalendar/1.0 (+${site.base_url}/calendar)`;
+    site.user_agent || `CommunityCalendar/1.0 (+${site.base_url}${site.page_path || "/calendar"})`;
   site.nav = links(site.nav);
   site.footer_links = links(site.footer_links);
   const topics = tags.settings(site.tags);
@@ -658,6 +681,10 @@ function loadSite(input, overrides = {}) {
     );
     site.locality.nearby_towns = [];
   }
+  const look = page.settings(site.page);
+  site.page = look.value;
+  for (const problem of look.problems)
+    (overrides.warn || warnOnce)(`Site config: ${problem}`);
   const categories = checkCategories(site.categories);
   site.categories = categories.value;
   for (const problem of categories.problems)
@@ -746,6 +773,10 @@ function publicSite(site, extra = {}) {
     // The categories, their names and colours, in the page's order.
     categories: (site.categories || CATEGORIES).map((c) => ({ ...c })),
     home_url: site.home_url,
+    ...(site.page_path ? { page_path: site.page_path } : {}),
+    ...(site.page_title || site.page_description || site.event_links
+      ? { keep_title: true }
+      : {}),
     nav: site.nav,
     footer_links: site.footer_links,
     suggest_source_url: site.suggest_source_url,
