@@ -15,7 +15,7 @@
     "demo": "node server.js --demo",
     "collect": "python3 collectors/collect.py",
     "test": "node --test test/*.test.cjs",
-    "test:collectors": "python3 -m unittest discover -s collectors/tests",
+    "test:collectors": "python3 -m unittest discover -s collectors/tests && python3 -m unittest discover -s integrations/news-site",
     "test:all": "npm test && npm run test:collectors"
   },
   "dependencies": {
