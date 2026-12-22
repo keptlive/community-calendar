@@ -1606,7 +1606,9 @@ test(
       url.endsWith("/event/a") ? { status: 302, headers: { location: "https://held.example/art" } } : answerEvents(listings)(url);
     const dir = setup(listings, { library: { status: "ok", enrich: { reread_days: 1 } } });
     const first = createCalendar({ dir, site: SITE, collect: false, startWait: 0 });
-    first.state.host_holds["held.example"] = { status: 403, at: new Date().toISOString(), source: "other", url: "https://held.example/x" };
+    // The entire 72-hour observation must be inside the hold. Legacy holds
+    // with no expiry are migrated to a 24-hour initial wait (tested below).
+    first.state.host_holds["held.example"] = { status: 403, at: new Date().toISOString(), until: Date.now() + 4 * DAY, source: "other", url: "https://held.example/x" };
     await first.refresh({ enrich: false });
     let calendar;
     const { log } = await run({ dir, hours: 72, onPass: (c) => (calendar = c) });
@@ -1624,6 +1626,20 @@ test(
     });
     assert.ok(urls(p).includes("a"));
     assert.ok(!urls(planFor(listings, { statuses: { library: { status: "ok", enrich: true } }, enriched: { a: calendar.state.enriched.a }, hostHolds: { "held.example": {} }, now: Date.now() })).includes("a"));
+  }),
+);
+
+test(
+  "reader: legacy holds without an expiry get the initial 24 hour wait",
+  withClock(async () => {
+    const listings = [listed("a", "Art Club", 5)];
+    const dir = setup(listings, { library: { status: "ok", enrich: true } });
+    const initial = createCalendar({ dir, site: SITE, collect: false, startWait: 0 });
+    const now = Date.now();
+    initial.state.host_holds["held.example"] = { status: 403, at: new Date(now).toISOString(), source: "other", url: "https://held.example/x" };
+    await initial.refresh({ enrich: false });
+    const next = createCalendar({ dir, site: SITE, collect: false, startWait: 0 });
+    assert.equal(next.state.host_holds["held.example"].until, now + DAY);
   }),
 );
 
