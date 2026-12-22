@@ -39,7 +39,7 @@ All three must pass. They do not use the network.
 
 | Path | Language | Notes |
 |---|---|---|
-| `server/`, `server.js`, `integrations/` | Node 22, CommonJS | One dependency (`cheerio`). Formatted with Prettier defaults. |
+| `server/`, `server.js`, `integrations/` | Node 22.12, CommonJS | One dependency (`cheerio`). Formatted with Prettier defaults. |
 | `web/calendar/` | HTML, CSS, JavaScript | No build step, no framework. |
 | `collectors/` | Python 3.10+ | `requests` and `python-dateutil` only. |
 

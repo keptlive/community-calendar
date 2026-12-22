@@ -63,7 +63,7 @@ thirty lines.
 
 ## Try it in two minutes
 
-You need Node 22 or newer.
+You need Node 22.12 or newer.
 
 ```sh
 git clone https://github.com/keptlive/community-calendar.git
