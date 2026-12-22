@@ -66,3 +66,13 @@ server {
 #   location = /public/calendar/extract { client_max_body_size 8M; proxy_read_timeout 140s;
 #                           proxy_pass http://127.0.0.1:<host app port>; ... }
 #   # /public/calendar/ goes to the host application like its other public routes.
+
+# --- Standalone server under another site's domain ---------------------------
+# With "page_path": "/events" in the site config, the other site passes these
+# on and keeps every other address, /calendar included:
+#
+#   location ~ ^/events(/|/sw\.js)?$   { proxy_pass http://127.0.0.1:4873; ... }
+#   location = /events-sitemap.xml     { proxy_pass http://127.0.0.1:4873; ... }   # with event_links
+#   location ^~ /calendar/assets/      { proxy_pass http://127.0.0.1:4873; ... }
+#   location ^~ /public/calendar/      { proxy_pass http://127.0.0.1:4873; ... }
+#   location /fonts/                   { proxy_pass http://127.0.0.1:4873; ... }   # without page.fonts

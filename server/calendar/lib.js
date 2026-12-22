@@ -688,7 +688,7 @@ function create(site) {
           );
         continue; // leave one unusable event out of a feed
       }
-      const url = base + "/calendar?event=" + encodeURIComponent(e.id);
+      const url = base + (site.page_path || "/calendar") + "?event=" + encodeURIComponent(e.id);
       // Facts read from the description say so; an online event carries
       // its way in (the organizer's own address, never rewritten).
       const inferred = Array.isArray(e.from_description) ? e.from_description : [];
@@ -790,7 +790,7 @@ function create(site) {
         e.description,
         e.time_unknown ? "Time not provided. Confirm with organizer." : "",
         e.registration_url,
-        base + "/calendar?event=" + e.id,
+        base + (site.page_path || "/calendar") + "?event=" + e.id,
       ]
         .filter(Boolean)
         .join("\n\n"),

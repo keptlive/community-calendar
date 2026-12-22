@@ -83,7 +83,8 @@ with a real calendar. Delete the folder to start over.
 
 1. **Describe your site.** Copy `config/site.example.json` to
    `config/site.json` and set the name, public address and time zone.
-   [Configuration](docs/configuration.md) lists every setting.
+   [Configuration](docs/configuration.md) lists every setting. A calendar
+   that is part of a news site can start from `config/site.news.example.json`.
 
 2. **List your sources.** Copy `config/sources.example.json` to
    `config/sources.json` and replace the examples with your town's
@@ -163,7 +164,8 @@ members ──► photo / link / form ──► server/calendar ◄───┘
 | `web/calendar/site-topics/` | A site's own search topics, named in the setting `search.topics` (not in git) |
 | `server/calendar/meaning.js` | Optional: closest in meaning, from the site's own embedder ([Closest in meaning](docs/meaning.md)) |
 | `tools/embedder/` | A reference embedder for it, with its own Python requirements (not part of the calendar) |
-| `integrations/` | Adapter for a host application with its own members |
+| `web/calendar/themes/` | The optional look of the page ([The page](docs/configuration.md#the-page)) |
+| `integrations/` | Adapter for a host application with its own members; `news-site/` fills the calendar from a news site's own events file |
 | `test/notify.test.cjs` | The calendar and Community Notify together (runs when that module is present) |
 | `config/` | Example site and source settings |
 | `deploy/` | systemd and nginx examples |

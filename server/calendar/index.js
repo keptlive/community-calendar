@@ -72,6 +72,7 @@ function createCalendar(options = {}) {
         fetched_at: null,
       };
   const base = site.base_url;
+  const pagePath = site.page_path || "/calendar";
   // The collector's normal interval per source (collectors/healing.py).
   const collectEveryHours = healing.everyHours(
     options.collectEveryHours || process.env.CALENDAR_COLLECT_EVERY_HOURS || healing.EVERY_HOURS,
@@ -242,7 +243,7 @@ function createCalendar(options = {}) {
           ? link(() => L.google(e, base, "registration"))
           : null,
       ics_url: API + "event.ics?id=" + encodeURIComponent(e.id),
-      event_url: base + "/calendar?event=" + e.id,
+      event_url: base + pagePath + "?event=" + e.id,
       changes: (current().changed.get(e.id) || []).slice(-10).reverse(),
     };
   }
@@ -304,6 +305,19 @@ function createCalendar(options = {}) {
   function all() {
     return current().list;
   }
+  // The scheduled events of the next 30 days, for the page's plain links and
+  // the sitemap. Listings that carry a warning are left out.
+  function upcoming() {
+    const today = L.day();
+    const through = L.addDays(today, 29);
+    return all().filter(
+      (e) =>
+        e.date >= today &&
+        e.date <= through &&
+        e.status === "scheduled" &&
+        !e.source_note,
+    );
+  }
   function get(id) {
     return current().byId.get(String(id));
   }
@@ -321,7 +335,7 @@ function createCalendar(options = {}) {
           id: after.id,
           key: L.id(),
           at: new Date().toISOString(),
-          source: after.url || base + "/calendar?event=" + after.id,
+          source: after.url || base + pagePath + "?event=" + after.id,
           fields: [
             {
               field: "new",
@@ -387,7 +401,7 @@ function createCalendar(options = {}) {
       id: after.id,
       key: L.id(),
       at: new Date().toISOString(),
-      source: after.url || base + "/calendar?event=" + after.id,
+      source: after.url || base + pagePath + "?event=" + after.id,
       fields: changed.map(([k, label]) => ({
         field: k,
         label,
@@ -471,10 +485,11 @@ function createCalendar(options = {}) {
         // file no longer has was removed there (withdrawn, deleted, or a
         // listing from before the source was a feed), so it leaves here too.
         // Today's and earlier ones stay, as every source's do.
+        // An imported listing (snapshot_id) comes from a whole list too, but
+        // its link is the organizer's page, not a meeting's.
+        const wholeList = (e) => "feed_id" in e || "snapshot_id" in e;
         const today = L.day(),
-          feeds = new Set(
-            data.filter((e) => "feed_id" in e).map((e) => e.source_key),
-          );
+          feeds = new Set(data.filter(wholeList).map((e) => e.source_key));
         const retained = state.cache
           .filter(
             (e) =>
@@ -482,7 +497,7 @@ function createCalendar(options = {}) {
               !merged.has(String(e.id)) &&
               !forgotten.has(e.source_key) &&
               e.date >= L.addDays(L.day(), -90) &&
-              !(e.date > today && ("feed_id" in e || feeds.has(e.source_key))),
+              !(e.date > today && (wholeList(e) || feeds.has(e.source_key))),
           )
           .map((e) => ({
             ...e,
@@ -491,7 +506,12 @@ function createCalendar(options = {}) {
           }));
         state.cache = [...data.map((e) => pages.keepPlaceDefault(L.normalize(e), e)), ...retained];
         invalidate();
-        state.fetched_at = now;
+        // An importer that writes the events file says when its snapshot was
+        // checked (pipeline-sources.json, "_snapshot").
+        const checked = options.feed
+          ? null
+          : sourceStatuses()._snapshot?.checked_at;
+        state.fetched_at = Number.isFinite(Date.parse(checked)) ? checked : now;
         state.source_error = null;
         for (const e of all()) changes(previous.get(e.id), e);
         save();
@@ -1993,7 +2013,7 @@ function createCalendar(options = {}) {
             c.fields
               .map((f) => f.label + ": " + f.before + " → " + f.after)
               .join("\n"),
-            base + "/calendar?event=" + e.id,
+            base + pagePath + "?event=" + e.id,
           );
       }
       if (p.digest && parts.weekday === "Thu" && Number(parts.hour) >= 16) {
@@ -2007,10 +2027,10 @@ function createCalendar(options = {}) {
             events
               .map(
                 (e) =>
-                  `${e.date} ${e.time || "Time not provided"} — ${e.title}\n${base}/calendar?event=${e.id}`,
+                  `${e.date} ${e.time || "Time not provided"} — ${e.title}\n${base}${pagePath}?event=${e.id}`,
               )
               .join("\n\n"),
-            base + "/calendar?view=weekend",
+            base + pagePath + "?view=weekend",
           );
       }
     }
@@ -2159,11 +2179,11 @@ function createCalendar(options = {}) {
     const [h, m] = t.split(":").map(Number);
     return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`;
   };
-  function renderEventPage(html, eventId, pagePath = "/calendar") {
+  function renderEventPage(html, eventId, at = pagePath) {
     const e = eventId ? get(eventId) : null;
     const base = site.base_url;
     const siteName = site.name || "Community Calendar";
-    const cleanPath = pagePath === "/" ? "/" : "/calendar";
+    const cleanPath = at === "/" ? "/" : pagePath;
     let title = siteName,
       desc = site.short_name
         ? `Find something to do in ${site.short_name}. Community events, school dates, registration reminders and plans with friends.`
@@ -2368,11 +2388,12 @@ function createCalendar(options = {}) {
           return true;
         }
         const eventId = u.searchParams.get("event") || "";
-        const pagePath =
-          u.searchParams.get("path") === "/" || site.home_url === "/"
+        const at =
+          u.searchParams.get("path") === "/" ||
+          (site.home_url === "/" && !site.page_path)
             ? "/"
-            : "/calendar";
-        const body = renderEventPage(html, eventId, pagePath);
+            : pagePath;
+        const body = renderEventPage(html, eventId, at);
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-cache",
@@ -2604,7 +2625,7 @@ function createCalendar(options = {}) {
           created_at: new Date().toISOString(),
         };
         save(false);
-        json(res, 201, { id: token, url: base + "/calendar?plan=" + token });
+        json(res, 201, { id: token, url: base + pagePath + "?plan=" + token });
         return true;
       }
       if (route === "unsubscribe" && ["GET", "POST"].includes(req.method)) {
@@ -3118,6 +3139,8 @@ function createCalendar(options = {}) {
     sourceHealth: (key) => sourceHealth(key, sourceStatuses()),
     tellOperator,
     all,
+    upcoming,
+    instant: L.instant,
     get,
     renderEventPage,
     getWeather,

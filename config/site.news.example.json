@@ -1,0 +1,75 @@
+{
+  "name": "Millbrook Community Calendar",
+  "short_name": "Millbrook",
+  "tagline": "Town meetings, school dates and local events",
+  "base_url": "https://news.example.org",
+  "page_path": "/events",
+  "page_title": "Millbrook Events Calendar: Town Meetings, Library Programs & School Dates",
+  "page_description": "What’s on in Millbrook this week, each event linked to the organizer’s own listing.",
+  "og_image": "https://news.example.org/static/og-image.png",
+  "event_links": true,
+  "timezone": "America/New_York",
+  "photo_enabled": false,
+  "notifications": false,
+  "home_url": "/",
+  "nav": [
+    { "label": "News", "href": "/" },
+    { "label": "Calendar", "href": "/events" }
+  ],
+  "footer_links": [{ "label": "Contact", "href": "/contact" }],
+  "signin": { "url": "/contact", "storage_key": "millbrook-events-account" },
+  "plan_storage_key": "millbrook-events-plan",
+  "locality": {
+    "home_label": "Millbrook area",
+    "nearby_towns": ["Eastfield", "Harlow"]
+  },
+  "categories": [
+    { "key": "events", "label": "Community", "color": "#36647b" },
+    { "key": "government", "label": "Civic meetings", "color": "#713e7d" },
+    { "key": "libraries", "label": "Libraries", "color": "#286353" }
+  ],
+  "search": {
+    "topics": ["school-calendar", "civic-meetings"],
+    "suggestions": ["Today", "This weekend", "Board meetings"]
+  },
+  "page": {
+    "theme": "news",
+    "theme_color": "#883d26",
+    "theme_storage_key": "millbrook-theme",
+    "app_short_name": "Millbrook Events",
+    "heading": "What’s on in Millbrook",
+    "intro": "Town meetings, library programs, school dates and local events, gathered from public calendars.",
+    "links": [{ "label": "Meetings archive", "href": "/meetings" }],
+    "search_placeholder": "Try “library” or “school board”",
+    "add_events": false,
+    "icon": "/static/favicon.svg",
+    "feeds": [{ "label": "Millbrook News RSS", "href": "/feed" }],
+    "fonts": {
+      "text": "/static/fonts/text.woff2",
+      "display": "/static/fonts/display.woff2"
+    },
+    "masthead": {
+      "title": "Millbrook News",
+      "tagline": "Independent local reporting",
+      "place": "Millbrook, New York",
+      "nav": [
+        { "label": "News", "href": "/" },
+        { "label": "Calendar", "href": "/events" }
+      ],
+      "more_label": "More sections",
+      "more": [
+        { "label": "Meetings", "href": "/meetings" },
+        { "label": "Send a tip →", "href": "/tips", "strong": true }
+      ]
+    },
+    "footer": {
+      "links": [
+        { "label": "About", "href": "/about" },
+        { "label": "Privacy", "href": "/privacy" }
+      ],
+      "note": "© Millbrook News",
+      "related_label": "More local news:",
+      "related": [{ "label": "Eastfield", "href": "https://eastfield.example" }]
+    }
+  }
+}

@@ -29,6 +29,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createCalendar } = require("./server/calendar");
 const { loadSite } = require("./server/calendar/site");
+const pageSettings = require("./server/calendar/page");
 const { createAccounts } = require("./server/accounts");
 
 const ROOT = __dirname;
@@ -120,9 +121,10 @@ function createServer(options = {}) {
 
   const site = loadSite(options.site, { base_url: options.base });
   const members = createMembers(site, dir, trustProxy);
+  const pagePath = site.page_path || "/calendar";
   // "Sign in" on the calendar leads to the module's account page and back.
   if (members && !site.signin.url)
-    site.signin.url = members.prefix + "?return=/calendar";
+    site.signin.url = members.prefix + "?return=" + pagePath;
   const people = members || accounts;
 
   const calendar = createCalendar({
@@ -155,7 +157,7 @@ function createServer(options = {}) {
             account_url:
               members.prefix +
               "?return=" +
-              encodeURIComponent(site.home_url || "/calendar"),
+              encodeURIComponent(site.home_url || pagePath),
             push: true,
             email: true,
           }
@@ -202,11 +204,21 @@ function createServer(options = {}) {
       return "";
     }
   }
+  // The web app manifest carries the site's name and address when the site
+  // sets them; otherwise the shipped file is served as it is.
+  const MANIFEST = "manifest.webmanifest";
+  const hash = (body) =>
+    crypto.createHash("sha256").update(body).digest("base64url").slice(0, 10);
+  const manifest = pageSettings.manifest(
+    site,
+    fs.readFileSync(path.join(WEB, "calendar", MANIFEST), "utf8"),
+  );
   function versionAssets(html) {
     return html.replace(
       /(["'])\/calendar\/assets\/([^"'?#]+)\1/g,
       (m, q, rel) => {
-        const v = assetVersion(rel);
+        const v =
+          rel === MANIFEST && manifest ? hash(manifest) : assetVersion(rel);
         return v ? `${q}/calendar/assets/${rel}?v=${v}${q}` : m;
       },
     );
@@ -236,28 +248,105 @@ function createServer(options = {}) {
     const [h, m] = t.split(":").map(Number);
     return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`;
   };
+  const eventPath = (e) => pagePath + "?event=" + encodeURIComponent(e.id);
+  // The page's plain links (event_links): one event's details, or the coming
+  // events, for readers and crawlers that run no scripts.
+  function eventLinksMarkup(event) {
+    if (!site.event_links) return "";
+    const when = (e) =>
+      [
+        fmtDate(e.date),
+        e.all_day ? "All day" : fmtTime(e.time) || "Time not posted",
+      ].join(" · ");
+    if (event) {
+      const state = { canceled: " · Canceled", postponed: " · Postponed" };
+      const organizer = escHtml(event.source || "Organizer’s listing");
+      return (
+        '<section class="event-links" aria-label="Event details">' +
+        `<h2>${escHtml(event.title)}</h2>` +
+        `<p>${escHtml(when(event) + (state[event.status] || ""))}` +
+        (event.location ? ` · ${escHtml(event.location)}` : "") +
+        "</p>" +
+        (event.description ? `<p>${escHtml(event.description)}</p>` : "") +
+        `<p>${event.url ? `<a href="${escHtml(event.url)}">${organizer}</a>` : organizer}</p>` +
+        `<a href="${pagePath}">Full calendar</a></section>`
+      );
+    }
+    const listed = calendar.upcoming().slice(0, 20);
+    if (!listed.length) return "";
+    return (
+      '<details class="event-links" open><summary>Upcoming event links</summary><ul>' +
+      listed
+        .map(
+          (e) =>
+            `<li><a href="${escHtml(eventPath(e))}">${escHtml(e.title)}</a> · ${escHtml(when(e))}</li>`,
+        )
+        .join("") +
+      "</ul></details>"
+    );
+  }
+  function serveEventSitemap(req, res) {
+    const xml =
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      calendar
+        .upcoming()
+        .map((e) => `<url><loc>${escHtml(site.base_url + eventPath(e))}</loc></url>`)
+        .join("\n") +
+      "\n</urlset>\n";
+    return send(res, 200, req.method === "HEAD" ? "" : xml, {
+      "Content-Type": "application/xml; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+    });
+  }
+  // Head tags only some sites have: the preview image, and with event_links
+  // the page's one address.
+  const imageTag = site.og_image
+    ? `\n    <meta property="og:image" content="${escHtml(site.og_image)}" />`
+    : "";
+  const card = site.og_image ? "summary_large_image" : "summary";
+  const canonical = (url) =>
+    site.event_links
+      ? `\n    <link rel="canonical" href="${escHtml(url)}" />`
+      : "";
+  // A clock in an event's structured data: with event_links the exact
+  // moment, otherwise local time as written.
+  const ldTime = (date, time) =>
+    site.event_links
+      ? calendar.instant(date, time).toISOString()
+      : `${date}T${time}`;
   function eventHeadMarkup(e) {
     const base = site.base_url;
     const siteName = site.name || "Community Calendar";
     if (!e) {
-      const desc = site.short_name
-        ? `Find something to do in ${site.short_name}. Community events, school dates, registration reminders and plans with friends.`
-        : "Find something to do nearby. Community events, school dates, registration reminders and plans with friends.";
+      const title = site.page_title || siteName;
+      const desc = site.page_description
+        ? site.page_description
+        : site.short_name
+          ? `Find something to do in ${site.short_name}. Community events, school dates, registration reminders and plans with friends.`
+          : "Find something to do nearby. Community events, school dates, registration reminders and plans with friends.";
       return {
-        title: siteName,
+        title,
         desc,
         extra:
+          canonical(base + pagePath) +
+          (site.event_links
+            ? `\n    <link rel="alternate" type="text/calendar" title="${escHtml(siteName)}" href="${escHtml(base)}/public/calendar/feed.ics" />`
+            : "") +
           `\n    <meta property="og:type" content="website" />` +
           `\n    <meta property="og:site_name" content="${escHtml(siteName)}" />` +
-          `\n    <meta property="og:title" content="${escHtml(siteName)}" />` +
+          `\n    <meta property="og:title" content="${escHtml(title)}" />` +
           `\n    <meta property="og:description" content="${escHtml(desc)}" />` +
-          `\n    <meta property="og:url" content="${escHtml(base + "/calendar")}" />` +
-          `\n    <meta name="twitter:card" content="summary" />`,
+          `\n    <meta property="og:url" content="${escHtml(base + pagePath)}" />` +
+          imageTag +
+          `\n    <meta name="twitter:card" content="${card}" />`,
       };
     }
     const when = [
       fmtDate(e.date),
-      e.all_day ? "All day" : fmtTime(e.time),
+      e.all_day
+        ? "All day"
+        : fmtTime(e.time) || (site.event_links ? "Time not posted" : ""),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -268,7 +357,7 @@ function createServer(options = {}) {
       e.description,
     ].filter(Boolean);
     const desc = parts.join(" · ").replace(/\s+/g, " ").trim().slice(0, 220);
-    const url = base + "/calendar?event=" + encodeURIComponent(e.id);
+    const url = base + eventPath(e);
     const statusMap = {
       canceled: "https://schema.org/EventCancelled",
       postponed: "https://schema.org/EventPostponed",
@@ -282,11 +371,11 @@ function createServer(options = {}) {
       "@context": "https://schema.org",
       "@type": "Event",
       name: e.title,
-      startDate: e.time ? `${e.date}T${e.time}` : e.date,
+      startDate: e.time ? ldTime(e.date, e.time) : e.date,
       ...(e.end_date || e.end_time
         ? {
             endDate: e.end_time
-              ? `${e.end_date || e.date}T${e.end_time}`
+              ? ldTime(e.end_date || e.date, e.end_time)
               : e.end_date,
           }
         : {}),
@@ -315,12 +404,14 @@ function createServer(options = {}) {
       title: `${e.title} · ${siteName}`,
       desc,
       extra:
+        canonical(url) +
         `\n    <meta property="og:type" content="article" />` +
         `\n    <meta property="og:site_name" content="${escHtml(siteName)}" />` +
         `\n    <meta property="og:title" content="${escHtml(e.title)}" />` +
         `\n    <meta property="og:description" content="${escHtml(desc)}" />` +
         `\n    <meta property="og:url" content="${escHtml(url)}" />` +
-        `\n    <meta name="twitter:card" content="summary" />` +
+        imageTag +
+        `\n    <meta name="twitter:card" content="${card}" />` +
         `\n    <script type="application/ld+json">${safeLd}</script>`,
     };
   }
@@ -329,6 +420,12 @@ function createServer(options = {}) {
     const target = path.join(WEB, "calendar", "index.html");
     const eventId = url.searchParams.get("event");
     const event = eventId ? calendar.get(eventId) : null;
+    const status = site.event_links && eventId && !event ? 404 : 200;
+    // The shipped page with the site's own page settings and links.
+    const build = (raw) =>
+      versionAssets(
+        pageSettings.apply(raw, site, eventLinksMarkup(event)),
+      );
     fs.stat(target, (error, stat) => {
       if (error || !stat.isFile()) return send(res, 404, "Not found");
       let entry;
@@ -336,7 +433,7 @@ function createServer(options = {}) {
       let versioned = null;
       if (!event) {
         raw = fs.readFileSync(target, "utf8");
-        versioned = versionAssets(raw);
+        versioned = build(raw);
         const key = `${stat.mtimeMs}:${stat.size}:${crypto.createHash("sha256").update(versioned).digest("base64url").slice(0, 12)}`;
         if (cachedIndex.key === key && cachedIndex.body) {
           entry = cachedIndex;
@@ -345,7 +442,7 @@ function createServer(options = {}) {
         }
       }
       if (!entry) {
-        if (!versioned) versioned = versionAssets(fs.readFileSync(target, "utf8"));
+        if (!versioned) versioned = build(fs.readFileSync(target, "utf8"));
         const meta = eventHeadMarkup(event);
         const html = versioned
           .replace(/<title>[^<]*<\/title>/, `<title>${escHtml(meta.title)}</title>`)
@@ -356,7 +453,7 @@ function createServer(options = {}) {
           .replace(
             "</head>",
             meta.extra +
-              '\n    <meta name="calendar-sw" content="/calendar/sw.js" />\n  </head>',
+              `\n    <meta name="calendar-sw" content="${pagePath}/sw.js" />\n  </head>`,
           );
         const body = Buffer.from(html, "utf8");
         entry = {
@@ -380,11 +477,11 @@ function createServer(options = {}) {
         Vary: "Accept-Encoding",
         "Content-Type": "text/html; charset=utf-8",
       };
-      if (req.headers["if-none-match"] === entry.etag)
+      if (status === 200 && req.headers["if-none-match"] === entry.etag)
         return send(res, 304, "", headers);
       const gzip = /\bgzip\b/.test(req.headers["accept-encoding"] || "");
       if (gzip) headers["Content-Encoding"] = "gzip";
-      send(res, 200, req.method === "HEAD" ? "" : gzip ? entry.gzip : entry.body, headers);
+      send(res, status, req.method === "HEAD" ? "" : gzip ? entry.gzip : entry.body, headers);
     });
   }
   // Static files carry an ETag (a browser that has the file gets 304), and
@@ -455,14 +552,25 @@ function createServer(options = {}) {
     }
     if (req.method !== "GET" && req.method !== "HEAD")
       return send(res, 405, "Method not allowed");
+    // A proxy may pass page_path on as it is or as /calendar.
     if (route === "/")
-      return send(res, 302, "", { Location: "/calendar" + url.search });
-    if (route === "/calendar/")
-      return send(res, 308, "", { Location: "/calendar" + url.search });
-    if (route === "/calendar") return serveCalendarHtml(req, res, url);
-    if (route === "/calendar/sw.js")
+      return send(res, 302, "", { Location: pagePath + url.search });
+    if (route === "/calendar/" || route === pagePath + "/")
+      return send(res, 308, "", { Location: pagePath + url.search });
+    if (route === "/calendar" || route === pagePath)
+      return serveCalendarHtml(req, res, url);
+    if (route === "/events-sitemap.xml" && site.event_links)
+      return serveEventSitemap(req, res);
+    if (route === "/calendar/sw.js" || route === pagePath + "/sw.js")
       return file(req, res, path.join(WEB, "calendar"), "sw.js", "no-cache", {
-        "Service-Worker-Allowed": "/calendar",
+        "Service-Worker-Allowed": pagePath,
+      });
+    if (manifest && route === "/calendar/assets/" + MANIFEST)
+      return send(res, 200, req.method === "HEAD" ? "" : manifest, {
+        "Cache-Control": url.searchParams.has("v")
+          ? "public,max-age=31536000,immutable"
+          : "no-cache",
+        "Content-Type": TYPES[".webmanifest"],
       });
     if (route.startsWith("/calendar/assets/"))
       return file(
@@ -488,7 +596,7 @@ function createServer(options = {}) {
       });
     if (route === "/dev" && development)
       return send(res, 302, "", {
-        Location: "/calendar#signin=" + DEV_TOKEN,
+        Location: pagePath + "#signin=" + DEV_TOKEN,
       });
     send(res, 404, "Not found");
   }
@@ -526,7 +634,7 @@ if (require.main === module) {
     app.calendar.refresh({ enrich: false }).catch(() => {});
     app.start();
     const where = `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`;
-    console.log(`${app.calendar.site.name}: ${where}/calendar`);
+    console.log(`${app.calendar.site.name}: ${where}${pagePath}`);
     console.log(`Data folder: ${app.dir}`);
     if (development)
       console.log(`Preview mode. Sign in as the test member: ${where}/dev`);

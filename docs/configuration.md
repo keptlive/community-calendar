@@ -32,6 +32,10 @@ Calendar" on `http://localhost:4873` in the server's time zone.
 | `tagline` | `Local events. Familiar faces.` | Small line under the name. |
 | `region_label` | empty | Small line above the headline, e.g. `RIVERTON & OUR NEIGHBORS`. Hidden when empty. |
 | `base_url` | `http://localhost:4873` | The public address, no trailing slash. Used in every link the calendar hands out (feeds, emails, shared plans) and to check that write requests come from your own page. **Set this for a real site.** |
+| `page_path` | `/calendar` | Where the calendar page is on your site, one part: `/events`. Used in every link. Standalone server only. |
+| `page_title`, `page_description`, `og_image` | from the name | Title, description and preview image of the calendar page in search results and shared links. |
+| `event_links` | `false` | For search engines and readers without scripts: plain links to the coming events in the page, an event's details in its own page, `/events-sitemap.xml`, and 404 for an event that is gone. Standalone server only. |
+| `page` | as shipped | Wording, colours, masthead and footer. See [The page](#the-page). |
 | `timezone` | the server's | IANA name such as `America/Chicago`. Every date and time on the site uses it. |
 | `timezone_label` | derived | Wording for the zone, e.g. `Central Time`. |
 | `locality.home_label` | `In town` | Label for your town in the "Area" choice on the form. |
@@ -61,6 +65,37 @@ Calendar" on `http://localhost:4873` in the server's time zone.
 Unknown settings are ignored. A bad time zone or address stops the server at
 startup with a message that says which. A bad value under `search` falls
 back to its default, and the server prints a warning that names it.
+
+### The page
+
+A town's calendar differs from another's only in its site config. `page`
+holds what the page looks like; without it the page is served as shipped.
+The standalone server applies it; a host application that serves
+`web/calendar/index.html` itself does not.
+`config/site.news.example.json` is a complete example.
+
+| Setting | Meaning |
+|---|---|
+| `heading`, `intro` | The headline and the lines under it. |
+| `links` | Links under the introduction. Every link is `{"label", "href"}`, a path or an `https://` address. |
+| `search_placeholder` | The hint in the search box. |
+| `add_title`, `add_text` | Wording of the "Add an event" card. |
+| `add_events` | `false` hides the "Add an event" buttons and "My events". |
+| `theme_color`, `icon`, `apple_icon`, `app_short_name` | The browser's colour, the icons, and the name under the icon on a phone's home screen. |
+| `feeds` | RSS feeds the page announces. |
+| `stylesheets` | Your own stylesheets, loaded last. |
+| `fonts` | `{"text", "display"}`: `.woff2` files to use in place of the shipped faces. |
+| `theme` | `news`: a newspaper masthead, navigation and footer in place of the shipped ones. Its colours are the properties at the top of `web/calendar/themes/news.css`. |
+| `theme_storage_key` | With `news`: the browser storage key where your site keeps the reader's `light` or `dark`. |
+| `masthead` | With `news`: `title`, `tagline`, `place`, `nav` (links), and `more` (links in a menu named `more_label`; `"strong": true` sets one apart). |
+| `footer` | With `news`: `title`, `links`, `note`, `note_link` (one link after the note), `related` (links, after `related_label`). |
+
+A setting that cannot be used is left out, and the server prints a warning
+that names it. To check a config before using it:
+
+```sh
+CALENDAR_TEST_SITES=/path/to/site.json node --test test/town-settings.test.cjs
+```
 
 ### Categories
 

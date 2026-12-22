@@ -3,7 +3,7 @@
 // and public event listings. Authenticated routes and writes are never cached.
 const CACHE = "community-calendar-v1";
 const SHELL = [
-  "/calendar",
+  new URL(self.registration.scope).pathname,
   "/calendar/assets/calendar.css",
   "/calendar/assets/refinement.css",
   "/calendar/assets/planning.js",
@@ -27,7 +27,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))),
+        Promise.all(keys.filter((k) => k.startsWith("community-calendar-") && k !== CACHE).map((k) => caches.delete(k))),
       )
       .then(() => self.clients.claim()),
   );
